@@ -129,7 +129,7 @@ dl.kv ul{margin:0;padding-left:18px}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 @media(max-width:860px){
- body{display:block}#rail{position:static;height:auto;padding:14px 16px;max-height:220px}.logo{padding-bottom:4px}
+ body{display:block}#rail{position:static;height:auto;padding:14px 16px;max-height:220px}body:has(nav.steps) #rail{max-height:124px}.logo{padding-bottom:4px}
  main{padding:24px 18px 70px}.home{padding-top:12px}.home h1{font-size:29px}.linkbox{display:block}.linkbox input{width:100%}.linkbox button{width:100%;padding:14px}
  .flow li{grid-template-columns:1fr auto}.flow span{grid-column:1/3;grid-row:2}.next,.hook{display:block}.next .btn{margin-top:12px}.hook .act{margin-top:18px}.hook .en{font-size:23px}
  .gap.h{display:none}.gap{grid-template-columns:1fr;gap:9px}.g2,.g4{grid-template-columns:1fr}dl.kv{grid-template-columns:92px 1fr}
@@ -272,19 +272,28 @@ const LIMITS = {
 
 const MARKETS = ['com', 'co.uk', 'de', 'fr', 'it', 'es', 'co.jp', 'ca', 'com.au', 'com.mx', 'in', 'com.br', 'nl', 'se', 'pl', 'sg', 'ae', 'sa', 'com.be', 'com.tr'];
 
+// 틱톡 앱에 보이는 그대로(12,300 / 12.3K / 1.2만 / 41%) 적어도 읽는다. 못 읽으면 NaN
+function readCount(v) {
+  const s = String(v ?? '').replace(/[\s,회건%]/g, ''); if (!s) return null;
+  const m = /^(\d+(?:\.\d+)?)(k|m|b|천|만|억)?$/i.exec(s); if (!m) return NaN;
+  return Math.round(Number(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9, 천: 1e3, 만: 1e4, 억: 1e8 }[(m[2] || '').toLowerCase()] || 1) * 100) / 100;
+}
+
 function parseAmazonLink(input) {
   const raw = String(input || '').trim();
   if (/^(?:B[A-Z0-9]{9}|\d{9}[\dX])$/i.test(raw) && /\d/.test(raw)) {
     const asin = raw.toUpperCase();
     return { ok: true, asin, market: 'com', url: 'https://www.amazon.com/dp/' + asin };
   }
+  // 메신저에서 글과 같이 복사해 온 링크도 받는다
+  const found = raw.match(/https?:\/\/[^\s<>"']+/i)?.[0] || raw;
   let u;
-  try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch { return { ok: false, error: '링크를 읽을 수 없어요.' }; }
+  try { u = new URL(/^https?:\/\//i.test(found) ? found : 'https://' + found); } catch { return { ok: false, error: '링크를 읽을 수 없어요.' }; }
   const host = u.hostname.toLowerCase();
   if (['amzn.to', 'a.co', 'amzn.eu', 'amzn.asia'].includes(host)) return { ok: true, short: true, url: u.href };
   const m = host.match(/^(?:www\.|m\.|smile\.)?amazon\.([a-z.]+)$/);
   if (!m || !MARKETS.includes(m[1])) return { ok: false, error: '아마존 상품 링크가 아니에요.' };
-  const a = u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|product|d)\/([A-Z0-9]{10})(?:[/?]|$)/i);
+  const a = u.pathname.match(/\/(?:dp|gp\/product|gp\/aw\/d|product-reviews|product|d)\/([A-Z0-9]{10})(?:[/?]|$)/i);
   if (!a) return { ok: false, error: '상품 페이지 링크가 아니에요. 검색 결과나 스토어 말고 상품을 눌러 나온 주소를 넣어 주세요.' };
   const asin = a[1].toUpperCase();
   return { ok: true, asin, market: m[1], url: 'https://www.amazon.' + m[1] + '/dp/' + asin };
@@ -471,6 +480,12 @@ function guideIssues(g, product) {
   return [g.intro, g.caption, ...g.scenes.flatMap(s => [s.say, s.shot]), ...g.dos.map(d => d.en)].map(t => ({ text: t, risk: riskyWords(t, product) })).filter(x => x.risk);
 }
 
+const REALNESS = /\b(?:counterfeits?|authentic(?:ity)?|genuine|knock-?offs?|the original|fakes?\b(?![- ](?:tan|lash|nail|hair|eyelash)))/i;
+// 고객 말이 영상이나 글 하나에 몰려 있으면 한쪽 의견일 수 있다
+function voiceLean(voices) {
+  const by = new Map(); for (const v of voices) if (v.url) by.set(v.url, (by.get(v.url) || 0) + 1);
+  const top = Math.max(0, ...by.values()); return voices.length >= 5 && top * 2 > voices.length ? top : 0;
+}
 function judgeHook(h, p, gaps, kept) {
   const g = gaps.find(x => x.id === h.themeId);
   const vs = (h.voiceIds || []).map(id => p.voices.find(v => v.id === id));
@@ -515,6 +530,7 @@ function judgeHook(h, p, gaps, kept) {
     if (soft && !productText(p.product).includes(soft[0].toLowerCase())) warn.push('"' + soft[0] + '"는 상품 글에 없는 말이에요. 근거가 있을 때만 쓰세요.');
     if (/\b(?:before (?:and|&) after|instant(?:ly)?|overnight results?)\b/i.test(h.en)) warn.push('바로 달라진다는 뜻으로 들릴 수 있어요. 질감이나 색처럼 눈에 보이는 것만 보여 주세요.');
   }
+  if (REALNESS.test(h.en)) warn.push('정품인지는 영상만으로 증명할 수 없어요. 브랜드가 확인해 준 방법이 있을 때만 쓰세요.');
   if (h.rate && h.rate.fresh <= 2) warn.push('어디서 본 듯하다는 평가를 받았어요.');
   if (h.rate?.off) warn.push('상품 글에 없는 내용일 수 있어요: ' + h.rate.off);
   // 심사 점수는 통과한 후킹의 순서에만 쓴다. 근거가 없는 후킹을 살리지는 못한다.
@@ -534,7 +550,7 @@ function judgeAll(p) {
   }
   const finals = [], used = new Set();
   // 평범하거나, 고객 말에 답하지 못하거나, 찍다가 실패하기 쉽거나, 상품 글에 없는 내용이 섞인 후킹은, 고객 말이 많은 주제여도 더 나은 후보가 모자랄 때만 올린다
-  const weak = h => !h.approved && !!h.rate && (h.rate.fresh <= 1 || h.rate.stop <= 2 || h.rate.real <= 2 || h.rate.film <= 2 || !!h.rate.off);
+  const weak = h => !h.approved && (REALNESS.test(h.en) || !!h.rate && (h.rate.fresh <= 1 || h.rate.stop <= 2 || h.rate.real <= 2 || h.rate.film <= 2 || !!h.rate.off));
   for (const h of [...kept.filter(h => !weak(h)), ...kept.filter(weak)]) if (finals.length < LIMITS.finalHooks && !used.has(h.themeId)) { used.add(h.themeId); finals.push(h.id); }
   for (const h of p.hooks) res[h.id].final = finals.includes(h.id);
   return { gaps, judge: res, finals };
@@ -840,8 +856,12 @@ const actions = {
     const h = p.hooks.find(x => x.id === b.id);
     if (!h) throw new Bad('후킹을 찾을 수 없어요.');
     if (b.en != null && !str(b.en)) throw new Bad('영어 문장이 비어 있어요.');
-    const before = h.en + '|' + h.firstShot;
+    const before = h.en + '|' + h.firstShot, was = judgeAll(p).judge[h.id].pass, old = { ...h };
+    if (/[ㄱ-ㅎ가-힣]/.test(str(b.en))) throw new Bad('영어 칸에 한글이 들어 있어요. 뜻은 아래 칸에 적어 주세요.');
     for (const k of ['en', 'ko', 'firstShot']) if (b[k] != null) h[k] = str(b[k], 400);
+    // 고친 문장이 탈락이면 이유를 알려 주고 원래 후킹을 지킨다. 그냥 두면 카드가 사라져서 되돌릴 수 없다
+    const j = judgeAll({ ...p, hooks: p.hooks.map(x => x === h ? { ...h, approved: false } : x) }).judge[h.id];
+    if (was && !j.pass) { Object.assign(h, old); throw new Bad('이 문장은 쓸 수 없어요. ' + j.reason + '. 원래 후킹은 그대로 있어요.'); }
     if (before !== h.en + '|' + h.firstShot) { h.approved = false; h.approvedAt = null; delete p.guides[h.id]; delete h.rate; }
   },
   approve(p, b) {
@@ -864,7 +884,9 @@ const actions = {
     const h = postable(p).find(x => x.id === b.hookId);
     if (!h) throw new Bad('승인한 후킹에만 성과를 적을 수 있어요.');
     const names = { views: '조회수', hold3: '3초 유지율', clicks: '클릭', orders: '주문' }, r = {};
-    for (const [k, label] of Object.entries(names)) { r[k] = num(b[k]); if (r[k] == null && str(b[k]) !== '') throw new Bad(label + ' 숫자를 확인해 주세요.'); }
+    for (const [k, label] of Object.entries(names)) { r[k] = readCount(b[k]); if (Number.isNaN(r[k]) || (k !== 'hold3' && r[k] % 1)) throw new Bad(label + ' 숫자를 읽지 못했어요. 12300이나 12.3K, 1.2만처럼 적어 주세요.'); }
+    if (r.hold3 > 0 && r.hold3 < 1) throw new Bad('3초 유지율이 1%보다 낮아요. 41%라면 0.41이 아니라 41로 적어 주세요.');
+    if (str(b.url) && !safeLink(b.url)) throw new Bad('영상 주소를 확인해 주세요. https로 시작해야 해요.');
     if (r.hold3 > 100) throw new Bad('3초 유지율은 0~100 사이여야 해요.');
     if (r.views != null && r.clicks > r.views) throw new Bad('클릭이 조회수보다 많아요.');
     if (r.clicks != null && r.orders > r.clicks) throw new Bad('주문이 클릭보다 많아요.');
@@ -1991,7 +2013,8 @@ async function startAuto(only, ids) {
   toast(note);
 }
 let tt;
-function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3200); }
+const lean = p => { const n = voiceLean(p.voices); return n ? `<p class="note">고객 말 ${p.voices.length}건 중 ${n}건이 한 곳에서 나왔어요. 한쪽 의견일 수 있으니 다른 영상 댓글이나 리뷰를 더 넣고 다시 분석해 주세요.</p>` : ''; };
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), Math.max(3200, String(m).length * 110)); }
 function fail(e) { if (!(e instanceof Bad)) console.error(e); toast(e instanceof Bad ? e.message : '처리하지 못했어요. 새로고침 후 다시 해 주세요.'); return false; }
 function act(name, body, msg) { try { LAST = null; P = view(change(P.id, name, body).project); rail(); draw(); if (msg) toast(msg); return true; } catch (e) { return fail(e); } }
 
@@ -2056,6 +2079,8 @@ function draw() {
   ${LAST?.id === p.id && LAST.notes.length && RUN?.id !== p.id ? `<p class="note" role="alert">${LAST.notes.map(esc).join('<br>')}</p>` : ''}
   ${job && RUN?.id !== p.id ? pasteBox('AI 답 붙여넣기') : ''}
   <nav class="steps" aria-label="단계">${TABS.map(([k, l]) => `<a href="#/${p.id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}${cnt[k] ? `<small>${cnt[k]}</small>` : ''}</a>`).join('')}</nav></div>` + ({ product, rivals, voices, videos, gaps, hooks, guide, results }[tab])(p);
+  // 휴대폰에서는 지금 보는 단계가 탭 줄 밖으로 숨지 않게 가운데로 옮긴다
+  { const nav = $('nav.steps'), cur = nav?.querySelector('[aria-current]'); if (cur) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2; }
   bind();
   if (tab === 'videos') loadStills(p);
 }
@@ -2103,7 +2128,7 @@ function rivals(p) {
 
 function voices(p) {
   const t = Object.fromEntries(p.themes.map(x => [x.id, x.label])), shown = p.voices.filter(v => !filter || v.themes.includes(filter));
-  return `<section><h2>고객이 직접 쓴 말 ${p.voices.length}건</h2><p class="lead">모두 원문 그대로예요. 눌러서 출처를 볼 수 있어요.</p>
+  return `<section><h2>고객이 직접 쓴 말 ${p.voices.length}건</h2><p class="lead">모두 원문 그대로예요. 눌러서 출처를 볼 수 있어요.</p>${lean(p)}
   ${p.voices.length >= 10 && again(p, 'voices', '더 모으기') ? `<div class="row" style="margin-bottom:14px">${again(p, 'voices', '더 모으기')}<span class="small">새로 찾은 말이 있으면 다시 분석해야 해요.</span></div>` : ''}
   ${p.themes.length ? `<div class="filters"><button data-f="" aria-pressed="${!filter}">전체</button>${p.gaps.map(g => `<button data-f="${esc(g.id)}" aria-pressed="${filter === g.id}">${esc(g.label)} ${g.voices}</button>`).join('')}</div>` : ''}
   ${shown.map(v => `<div class="voice"><span class="dim small">${esc(v.id)}</span><div><p>${esc(v.text)}</p><span class="small">${[v.about, v.stars ? '별점 ' + v.stars : '', v.date].filter(Boolean).map(esc).join(' · ')} ${v.themes.map(x => `<span class="tag">${esc(t[x])}</span>`).join(' ')}</span></div><span class="small">${ext(v.url, v.source || '원문')}<br><button class="btn s" data-rv="${esc(v.id)}">빼기</button></span></div>`).join('') || '<div class="empty">아직 없어요.</div>'}
@@ -2184,7 +2209,7 @@ function videos(p) {
   if (!p.plan?.locked) return '<div class="empty">상품을 읽고 검색어를 고정하면 영상을 찾을 수 있어요.</div>';
   const ks = keysFor(p), can = canFind(p, ks), any = p.videos.length, busy = RUN?.id === p.id, out = p.videos.filter(v => v.out), left = shownVideos(p).filter(id => wants(p, p.videos.find(x => x.id === id))), seen = p.videos.filter(v => v.look && !v.out).length;
   const jobs = `<div class="row"><button class="btn ${can ? '' : 'p'}" data-copy="videos">할 일 복사</button>${any && promptFor(p, 'watch') ? '<button class="btn" data-copy="watch">분석 할 일 복사</button>' : ''}<span class="small">Aside나 Claude에게 시키고 답을 붙여 넣어도 돼요.</span></div>${promptFor(p) ? '' : pasteBox('영상 답 붙여넣기')}`;
-  const add = `<details><summary>영상 직접 추가</summary><div><form id="va"><label class="f">틱톡이나 유튜브 영상 주소<input name="url" type="url" required placeholder="https://www.tiktok.com/@.../video/..."></label><label class="f">영상 설명글<input name="title"></label><div class="g4"><label class="f">게시일<input name="posted" type="date"></label><label class="f">조회수<input name="views" type="number" min="0"></label><label class="f">좋아요<input name="likes" type="number" min="0"></label><label class="f">댓글<input name="comments" type="number" min="0"></label><label class="f">공유<input name="shares" type="number" min="0"></label><label class="f">매출 ($)<input name="revenue" type="number" min="0" step="0.01"></label></div><button class="btn">추가</button><span class="small"> 숫자를 넣은 목록에만 나와요.</span></form></div></details>`;
+  const add = `<details><summary>영상 직접 추가</summary><div><form id="va"><label class="f">틱톡이나 유튜브 영상 주소<input name="url" type="url" required placeholder="https://www.tiktok.com/@.../video/..."></label><label class="f">영상 설명글<input name="title"></label><div class="g4"><label class="f">게시일<input name="posted" type="date"></label><label class="f">조회수<input name="views" inputmode="decimal" placeholder="12300, 12.3K"></label><label class="f">좋아요<input name="likes" inputmode="decimal"></label><label class="f">댓글<input name="comments" inputmode="decimal"></label><label class="f">공유<input name="shares" inputmode="decimal"></label><label class="f">매출 ($)<input name="revenue" inputmode="decimal"></label></div><button class="btn">추가</button><span class="small"> 숫자를 넣은 목록에만 나와요.</span></form></div></details>`;
   const list = kind => { const ids = p.lists[kind], [name, how] = KINDS[kind]; return `<section class="vsec"><h2>${name}</h2><p class="lead">${how}</p>${ids.length ? `<div class="vg">${ids.map((id, i) => tile(p, p.videos.find(v => v.id === id), kind, i)).join('')}</div><div data-sheet="${kind}">${ids.some(id => openV === kind + id) ? sheet(p, p.videos.find(v => openV === kind + v.id)) : ''}</div>` : `<div class="empty">${kind === 'sales' ? '매출이 확인된 영상이 없어요. 칼로데이터를 연결하면 채워져요.' : '조건에 맞는 영상이 없어요.'}</div>`}</section>`; };
   return `<section><h2>${any ? '지금 통하는 영상' : '같은 상품으로 통한 영상을 찾아요'}</h2><p class="lead">${any ? `${esc(day(p.videosAt))} 기준이에요. 순위는 숫자로만 정하고, AI는 영상을 보고 구조만 정리해요.${p.videos.some(v => v.real) ? ` 조회와 반응은 ${shownVideos(p).filter(id => p.videos.find(v => v.id === id).real).length}편을 틱톡 실제 숫자로 다시 확인했어요.` : ''}` : '매출, 급상승, 반응 상위 영상을 찾고, AI가 첫 3초부터 끝까지 보고 구조를 정리해요.'}</p>
   ${busy ? '' : can ? `<div class="row"><button class="btn ${any ? '' : 'p'}" data-find>${any ? '새로 찾기' : ks.gemini ? '영상 찾고 분석하기' : '영상 찾기'}</button>${left.length ? `<button class="btn p" data-watchall>${ks.gemini ? '남은 영상도 분석' : '첫 장면 가져오기'} (${[left.length + '편', clipCost(p, left)].filter(Boolean).join(', ')})</button>` : ''}<span class="small">${findCost(p)}</span></div>` : '<div class="row"><a class="btn p" href="#/settings">연결하면 자동</a><span class="small">Kalodata는 틱톡, YouTube는 쇼츠를 찾아요.</span></div>'}
@@ -2218,7 +2243,7 @@ $('#main').addEventListener('click', async e => {
 function gaps(p) {
   if (!p.themes.length) return '<div class="empty">고객 말과 경쟁사 문구가 모이면 여기에 빈틈이 보여요.</div>';
   const cls = { '빈틈': 'ok', '이미 붐빔': 'bad' }, best = p.gaps.find(g => g.verdict === '빈틈');
-  return `<section><h2>${best ? `가장 큰 빈틈은 "${esc(best.label)}"${ending(best.label)}` : '아직 증명할 수 있는 빈틈이 없어요'}</h2><p class="lead">고객 말 ${p.voices.length}건, 경쟁사 ${p.competitors.length}곳의 문구 ${p.claims.length}건을 비교했어요. 모은 자료 안에서의 결과예요.</p>
+  return `<section><h2>${best ? `가장 큰 빈틈은 "${esc(best.label)}"${ending(best.label)}` : '아직 증명할 수 있는 빈틈이 없어요'}</h2><p class="lead">고객 말 ${p.voices.length}건, 경쟁사 ${p.competitors.length}곳의 문구 ${p.claims.length}건을 비교했어요. 모은 자료 안에서의 결과예요.</p>${lean(p)}
   ${p.thin.length ? '<p class="note">경쟁사 문구 표본이 적은 브랜드가 있어요. 빈틈이 실제보다 커 보일 수 있어요.</p>' : ''}
   ${p.stale ? '<p class="note">자료가 바뀌기 전의 결과예요. 다시 분석해 주세요.</p>' : ''}${p.competitors.length < 3 ? '<p class="note">경쟁사가 3곳보다 적어요. 한 곳만 말해도 붐비는 주제로 나올 수 있어요.</p>' : ''}
   <div class="gap h"><span>주제</span><span>고객이 말한 횟수</span><span>말하는 경쟁사</span><span>우리 증거</span><span>판정</span></div>
@@ -2302,7 +2327,7 @@ function results(p) {
   const ok = postable(p);
   if (!ok.length && !p.results.length) return '<div class="empty">후킹을 승인하고 영상을 올린 뒤 숫자를 적어 주세요.</div>';
   return `<section><h2>올린 영상의 숫자</h2><p class="lead">모르는 칸은 비워 두세요. 빈칸은 0으로 계산하지 않아요.</p>
-  ${ok.length ? `<form id="rf"><div class="g2"><label class="f">어떤 후킹인가요?<select name="hookId" style="display:block;width:100%;border:1px solid var(--edge);border-radius:6px;padding:8px;margin-top:4px">${ok.map(h => `<option value="${h.id}">${esc(h.en)}</option>`).join('')}</select></label><label class="f">영상 주소<input name="url" type="url" placeholder="https://"></label></div><div class="g4"><label class="f">조회수<input name="views" type="number" min="0"></label><label class="f">3초 유지율 %<input name="hold3" type="number" min="0" max="100" step="0.1"></label><label class="f">클릭<input name="clicks" type="number" min="0"></label><label class="f">주문<input name="orders" type="number" min="0"></label></div><button class="btn p">기록하기</button></form>` : ''}
+  ${ok.length ? `<form id="rf"><div class="g2"><label class="f">어떤 후킹인가요?<select name="hookId" style="display:block;width:100%;border:1px solid var(--edge);border-radius:6px;padding:8px;margin-top:4px">${ok.map(h => `<option value="${h.id}">${esc(h.en)}</option>`).join('')}</select></label><label class="f">영상 주소<input name="url" type="url" placeholder="https://"></label></div><div class="g4"><label class="f">조회수<input name="views" inputmode="decimal" placeholder="12300, 12.3K"></label><label class="f">3초 유지율 %<input name="hold3" inputmode="decimal" placeholder="41"></label><label class="f">클릭<input name="clicks" inputmode="decimal"></label><label class="f">주문<input name="orders" inputmode="decimal"></label></div><button class="btn p">기록하기</button></form>` : ''}
   <div class="tw" style="margin-top:26px"><table><thead><tr><th>후킹</th><th class="num">조회</th><th class="num">3초 유지</th><th class="num">클릭</th><th class="num">주문</th><th></th></tr></thead><tbody>${p.results.map(r => { const v = x => x == null ? '<span class="dim">미입력</span>' : n0(x); return `<tr><td>${ext(r.url, r.en)}</td><td class="num">${v(r.views)}</td><td class="num">${r.hold3 == null ? v(null) : r.hold3 + '%'}</td><td class="num">${v(r.clicks)}</td><td class="num">${v(r.orders)}</td><td><button class="btn s" data-rm="${r.id}">지우기</button></td></tr>`; }).join('')}</tbody></table></div></section>`;
 }
 
@@ -2343,7 +2368,7 @@ function bind() {
   fitDeck(); document.fonts?.ready.then(fitDeck);
   on('[data-print]', 'click', () => { fitDeck(); if ($('.deck')?.lang === 'en' && /[ㄱ-ㅎ가-힣]/.test($('.deck').textContent)) return toast('영어 가이드에 한글이 섞여 있어요. 상품 이름이나 문장을 고친 뒤 저장해 주세요.'); const t = document.title; document.title = ['creator-brief', P.product.brand, lang].join('-').replace(/[^\p{L}\p{N}-]+/gu, '-').toLowerCase(); print(); document.title = t; });
   on('#gf', 'submit', async x => { const g = P.guides[x.dataset.id], v = (r, k) => $(`[name=${k}]`, r).value; if (await act('guide', { ...g, id: x.dataset.id, intro: v(x, 'intro'), introKo: v(x, 'introKo'), caption: v(x, 'caption'), handle: v(x, 'handle'), hashtags: v(x, 'hashtags'), scenes: $$('[data-scene]', x).map(r => Object.fromEntries(['time', 'say', 'sayKo', 'shot', 'shotKo'].map(k => [k, v(r, k)]))) }, '저장했어요.')) { editing = false; draw(); } });
-  on('#va', 'submit', x => act('videos', { items: [data(x)] }, '추가했어요.'));
+  on('#va', 'submit', x => { const d = data(x); for (const k of ['views', 'likes', 'comments', 'shares', 'revenue']) { d[k] = readCount(String(d[k]).replace('$', '')) ?? ''; if (Number.isNaN(d[k])) return toast('숫자를 읽지 못했어요. 12300이나 12.3K, 1.2만처럼 적어 주세요.'); } act('videos', { items: [d] }, '추가했어요.'); });
   on('#rf', 'submit', x => act('result', data(x), '기록했어요.'));
   on('[data-rm]', 'click', x => confirm('이 기록을 지울까요?') && act('removeResult', { id: x.dataset.rm }));
 }
