@@ -483,6 +483,8 @@ function gapMap(p) {
   }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.voices - a.voices);
 }
 
+// 고객은 많이 말하고 경쟁사는 거의 안 말하는데, 우리 상품으로 답할 자료만 없는 주제. 이때만 사람에게 묻는다.
+const wanted = gaps => gaps.filter(g => g.verdict === '증명 자료 필요' && g.voices >= 3 && g.competitors >= 3).sort((a, b) => b.voices * (1 - b.coverage) - a.voices * (1 - a.coverage)).slice(0, 3);
 const RISKY = [
   [/\b(?:cures?(?! (?:it |them )?(?:under|in|with) (?:a |the )?(?:lamp|light|uv|led))|heals?|treatment for|medical[- ]grade)\b|\btreats? (?:\w+ ){0,4}(?:acne|eczema|rosacea|psoriasis|pain|wrinkles?|circles|spots?|scars?|infections?|fungus|anxiety|insomnia|inflammation|arthritis|migraines?|hair loss|conditions?|symptoms?|diseases?)\b/i, '치료처럼 들리는 표현'],
   [/\b(?:kills? (?:\S+ (?:of )?)?(?:germs|bacteria|viruses|mold)|lose weight|burns? fat|melts? fat|detoxif(?:y|ies)|boosts? (?:your )?immunity)\b/i, '건강 효능 표현'],
@@ -1795,6 +1797,13 @@ async function sortAgain(env, p, got) {
   return count(applyReply(p, next).project) > count(got) ? next : null;
 }
 
+// 새로 넣은 자료로 후킹만 더 만든다. 모아 둔 자료와 주제는 그대로 둔다.
+async function moreIdeas({ load, save, keys, say = () => {}, signal, warn = () => {}, used, cache = new Map(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  if (!keys.gemini) throw new Bad('Gemini 키가 필요해요. 연결 설정에서 넣어 주세요.');
+  const p = load(); if (p.stale || !openGaps(p).length) throw new Bad('아직 후킹을 만들 수 있는 빈틈이 없어요. 고객 말에 답이 되는 자료를 넣어 주세요.');
+  const n = p.hooks.length; await sharpen({ keys, say, signal, fetch, wait, warn, used, cache }, load, save);
+  return load().hooks.length - n;
+}
 // 분석이 끝나면 더 과감한 기획을 한 번 더 만들고, 다른 자리에서 심사한다. 실패해도 첫 분석은 남는다.
 async function sharpen(env, load, save) {
   const step = async (label, say, text, key, name) => {
@@ -2304,13 +2313,14 @@ async function startAuto(only, ids) {
       const p = view(load(id)), todo = ids || toWatch(p, opt.keys);
       if (todo.length) await see(p, todo);
       note = opt.keys.gemini ? '영상 분석이 끝났어요.' : '영상을 가져왔어요.';
+    } else if (only === 'ideas') { const n = await moreIdeas(opt); note = n ? `알려 준 내용으로 후킹 ${n}개를 더 만들어서 검사했어요.` : '새 후킹을 만들지 못했어요. 다시 눌러 주세요.';
     } else if (only === 'reviews') { const r = await buyerReviews(opt); note = `구매자 리뷰 ${r.read}개 중 ${r.added}개를 골라 넣었어요. 이제 다시 분석해 주세요.`;
     } else if (only === 'talk') { await videoTalk(opt); note = '댓글에서 고객 말을 찾아 넣었어요. 다시 분석하면 반영돼요.' + (talkIds(load(id)).length ? ' 더 필요하면 한 번 더 눌러 다음 영상을 읽어 주세요.' : ''); }
     else await (only === 'sales' ? fillSales(opt) : autoRun({ ...opt, only, flow: true, prep }));
   } catch (e) { if (!(e instanceof Bad)) console.error(e); note = e instanceof Bad ? e.message : '처리하지 못했어요. 다시 눌러 주세요.'; job.fail = true; }
   RUN = null;
   LAST = { id, notes: job.fail ? [note, ...notes] : notes };
-  if (P?.id === id) { if (!typing()) { location.hash = '#/' + id + (only === 'sales' ? '/rivals' : only === 'videos' || only === 'watch' ? '/videos' : only === 'voices' || only === 'reviews' || only === 'talk' && !job.fail ? '/voices' : only === 'analysis' ? '/hooks' : only === 'guide' ? '/guide' : ''); route(); } else draw(); }
+  if (P?.id === id) { if (!typing()) { location.hash = '#/' + id + (only === 'sales' ? '/rivals' : only === 'videos' || only === 'watch' ? '/videos' : only === 'voices' || only === 'reviews' || only === 'talk' && !job.fail ? '/voices' : only === 'analysis' || only === 'ideas' ? '/hooks' : only === 'guide' ? '/guide' : ''); route(); } else draw(); }
   toast(note);
 }
 let tt;
@@ -2365,7 +2375,7 @@ const NEXT = {
   plan: p => p.plan ? ['검색어를 확인해 주세요', '고정하면 다시 돌려도 같은 기준으로 비교해요.', 'rivals'] : ['검색어를 정할 차례예요', 'AI가 제안하면 확인만 하면 돼요. 직접 적어도 돼요.', 'rivals'],
   candidates: () => ['경쟁사 후보를 모을 차례예요', '할 일을 복사해 Aside에 보내거나, 경쟁사를 직접 추가해 주세요.'], confirm: () => ['경쟁사가 맞는지 확인해 주세요', '브랜드 이름과 공식 계정까지 한 번만 확인하면 돼요.', 'rivals'],
   voices: p => ['고객 말을 더 모아야 해요', `지금 ${p.voices.length}건이에요. 최소 10건이 필요해요.`], analysis: p => [p.stale ? '자료가 바뀌어서 다시 분석해야 해요' : '분석할 차례예요', `고객 말 ${p.voices.length}건, 경쟁사 문구 ${p.claims.length}건이 준비됐어요.`],
-  choose: p => p.finals.length ? [`후킹 ${p.finals.length}개가 남았어요`, '찍고 싶은 것만 승인해 주세요.', 'hooks'] : ['남은 후킹이 없어요', '할 일을 복사하면 탈락 이유까지 같이 전달돼요.'],
+  choose: p => p.finals.length ? [`후킹 ${p.finals.length}개가 남았어요`, '찍고 싶은 것만 승인해 주세요.', 'hooks'] : wanted(p.gaps).length ? ['우리 상품이 어떤지만 알려 주세요', '경쟁사가 안 하는 말을 찾았는데, 상품 글에 답이 없어서 멈췄어요. 아는 것만 적으면 돼요.', 'hooks'] : !p.gaps.some(g => g.verdict === '빈틈') ? ['경쟁사가 이미 다 하는 말이에요', '고객이 자주 하는 말을 경쟁사 대부분이 이미 하고 있어요. 억지로 만들지 않고 멈췄어요.', 'gaps'] : ['남은 후킹이 없어요', '만든 후킹이 모두 검사에서 떨어졌어요. 다시 하면 새로 만들어요.', 'hooks'],
   guide: () => ['촬영 가이드를 만들 차례예요', '승인한 후킹만 가이드가 돼요.'], publish: () => ['가이드가 준비됐어요', '올린 뒤 숫자를 적으면 다음 후킹이 좋아져요.', 'guide'], learning: () => ['성과가 쌓이고 있어요', '같은 방식이 5편 이상이면 비교할 수 있어요.', 'results'],
 };
 // 글이 길어 한 쪽을 넘치면 찍을 화면 글부터 한 단계씩 줄인다. 그래도 넘치면 대사, 목록 순서로 줄인다.
@@ -2571,10 +2581,15 @@ function hookCard(p, h) {
   return `<article class="hook"><div><p class="en" lang="en">${esc(h.en)}</p><p class="ko">${esc(h.ko)}</p><dl><dt>첫 장면</dt><dd>${esc(h.firstShot) || '-'}</dd>${h.concept ? `<dt>기획</dt><dd>${esc(h.concept)}</dd>` : ''}${h.rate ? `<dt>AI 심사</dt><dd>멈추는 힘 ${h.rate.stop} · 새로움 ${h.rate.fresh} · 고객 답변 ${h.rate.real} · 촬영 쉬움 ${h.rate.film} <span class="small">5점 만점, 추정</span>${h.rate.note ? '<br>약점: ' + esc(h.rate.note) : ''}</dd>` : ''}<dt>고객 원문</dt><dd>${h.voiceIds.map(i => p.voices.find(v => v.id === i)).filter(Boolean).slice(0, 3).map(v => `<blockquote>${ext(v.url, v.text.length > 170 ? v.text.slice(0, 170) + '…' : v.text)}</blockquote>`).join('')}</dd><dt>제품 근거</dt><dd>${p.proofs.filter(x => h.proofIds.includes(x.id) || (x.source === 'user' && x.themes.includes(h.themeId))).map(x => '"' + esc(x.quote) + '"').join('<br>')}</dd>${h.why ? `<dt>왜 다른가</dt><dd>${esc(h.why)}</dd>` : ''}</dl>${j.warn.length ? `<p class="note">${j.warn.map(esc).join('<br>')}</p>` : ''}<details><summary>문장 고치기</summary><div><form data-edit="${esc(h.id)}"><label class="f">영어<input name="en" value="${esc(h.en)}"></label><label class="f">한국어 뜻<input name="ko" value="${esc(h.ko)}"></label><label class="f">첫 장면<textarea name="firstShot">${esc(h.firstShot)}</textarea></label><button class="btn">저장하고 다시 검사</button></form></div></details></div>
   <div class="act">${h.approved ? `<span class="tag ok" style="text-align:center">승인함</span><button class="btn" data-ap="${h.id}" data-on="">승인 취소</button>${p.guides[h.id] ? `<button class="btn p" data-guide="${h.id}">가이드 보기</button>` : ''}` : `<button class="btn p" data-ap="${h.id}" data-on="1">이걸로 찍기</button>`}</div></article>`;
 }
+// 빈틈은 있는데 상품 글에 답이 없을 때 보여 주는 칸
+function needForm(p) {
+  const l = p.stale || RUN?.id === p.id || p.finals.length ? [] : wanted(p.gaps); if (!l.length) return '';
+  return `<section><h2>고객 질문에 답해 주세요</h2><p class="lead">고객은 자주 말하는데 경쟁사는 거의 안 하는 말이에요. 실제로 확인한 사실만 적고, 모르는 칸은 비워 두세요.</p><form id="need">${l.map(g => { const v = p.voices.find(v => g.voiceIds.includes(v.id)); return `<label class="f"><b>${esc(g.label)}</b> <span class="small">고객 ${g.voices}명 · 말하는 경쟁사 ${g.brands.length}/${g.competitors}곳</span>${v ? `<span class="small" style="display:block;margin:4px 0 6px">"${esc(v.text.length > 160 ? v.text.slice(0, 160) + '…' : v.text)}"</span>` : ''}<input name="${esc(g.id)}" maxlength="500" placeholder="우리 상품은 어떤가요?"></label>`; }).join('')}<button class="btn p">이 내용으로 후킹 만들기</button></form></section>`;
+}
 function hooks(p) {
   if (!p.hooks.length) return '<div class="empty">분석이 끝나면 후킹 후보를 검사해서 3개만 남겨요.</div>';
   const fin = p.hooks.filter(h => p.judge[h.id].pass && (h.approved || p.judge[h.id].final)), pass = p.hooks.filter(h => p.judge[h.id].pass && !fin.includes(h)), out = p.hooks.filter(h => !p.judge[h.id].pass);
-  return `<section><h2>${p.hooks.length}개 중 ${p.finals.length}개만 남겼어요</h2><p class="lead">주제마다 하나씩이에요. 터질지는 올려 봐야 알아요. 여기서는 뻔하거나 근거 없는 것만 걸러요.</p>${p.stale ? '<p class="note">자료가 바뀌기 전에 만든 후킹이에요. 다시 분석해야 승인할 수 있어요.</p>' : ''}${fin.map(h => hookCard(p, h)).join('') || '<div class="empty">검사를 통과한 후킹이 없어요.</div>'}
+  return needForm(p) + `<section><h2>${p.hooks.length}개 중 ${p.finals.length}개만 남겼어요</h2><p class="lead">주제마다 하나씩이에요. 터질지는 올려 봐야 알아요. 여기서는 뻔하거나 근거 없는 것만 걸러요.</p>${p.stale ? '<p class="note">자료가 바뀌기 전에 만든 후킹이에요. 다시 분석해야 승인할 수 있어요.</p>' : ''}${fin.map(h => hookCard(p, h)).join('') || '<div class="empty">검사를 통과한 후킹이 없어요.</div>'}
   <details><summary>통과했지만 순위에서 밀린 후킹 ${pass.length}개</summary><div>${pass.map(h => hookCard(p, h)).join('')}</div></details>
   <details><summary>탈락한 후킹 ${out.length}개와 이유</summary><div class="tw"><table class="drop"><tbody>${out.map(h => `<tr><td lang="en">${esc(h.en)}</td><td><span class="tag bad">${esc(p.judge[h.id].reason)}</span></td></tr>`).join('')}</tbody></table></div></details>
   ${p.stale || !promptFor(p, 'rate') ? '' : `<details${p.hooks.some(h => h.rate) ? '' : ' open'}><summary>Claude 채팅으로 더 다듬기 (추가 비용 없음)</summary><div class="row">${promptFor(p, 'ideas') ? '<button class="btn" data-copy="ideas">추가 기획 할 일 복사</button>' : ''}<button class="btn" data-copy="rate">심사 할 일 복사</button><span class="small">추가 기획 답을 먼저 넣은 뒤에 심사를 복사하세요. 심사는 새 대화에서 받아야 자기가 만든 걸 후하게 보지 않아요.</span></div></details>`}
@@ -2669,6 +2684,7 @@ function bind() {
   on('[data-rp]', 'click', x => confirm('이 자료를 지울까요? 이 자료를 쓴 후킹은 승인이 풀려요.') && act('removeProof', { id: x.dataset.rp }));
   on('[data-del]', 'click', () => { if (confirm('이 상품의 분석을 모두 지울까요?')) { localStorage.removeItem(KEY + P.id); location.hash = '#/'; toast('지웠어요.'); } });
   on('[data-act=unblock]', 'click', () => act('unblock', {}, '다시 이어서 할 수 있어요.'));
+  on('#need', 'submit', x => { const l = Object.entries(data(x)).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v); if (!l.length) return toast('아는 것 하나만 적어 주세요.'); if (l.every(([k, quote]) => act('proof', { quote, themes: [k] })) && keysFor(P).gemini) startAuto('ideas'); });
   on('#proof', 'submit', x => { const d = data(x); act('proof', { quote: d.quote, themes: d.theme ? [d.theme] : [] }, '근거를 추가했어요.'); });
   on('#plan', 'submit', async x => { const lenses = $$('tbody tr', x).map(r => ({ label: $('[name=label]', r).value, query: $('[name=query]', r).value, must: split($('[name=must]', r).value), exclude: split($('[name=exclude]', r).value) })).filter(l => l.query.trim()); if (act('plan', { lenses }) && act('lock', {}, '검색어를 고정했어요.')) goOn(); });
   on('[data-act=unlock]', 'click', () => confirm('고정을 풀면 경쟁사, 경쟁사 문구, 후킹, 가이드가 지워져요. 계속할까요?') && act('unlock', {}));
