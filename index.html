@@ -2041,7 +2041,7 @@ function home() {
   $('#main').innerHTML = `<div class="home"><h1>고객은 말하는데<br>경쟁사는 안 하는 말을 찾아요</h1><p>아마존 상품 링크를 넣으면 고객 불만, 경쟁사 문구, 우리 제품 근거를 겹쳐서 후킹 3개만 남겨요.</p>
   <div class="start"><form id="new"><label for="link">아마존 상품 링크</label><div class="linkbox"><input name="link" id="link" placeholder="https://www.amazon.com/dp/..." autocomplete="off" required><button>분석 시작</button></div></form><p class="err" id="err" role="alert"></p>
   <div class="try"><button class="btn s" id="demo">키 없이 연습해 보기</button><span>지어낸 상품으로 처음부터 가이드까지 눌러 볼 수 있어요. 실제 분석은 아니에요.</span></div></div>
-  <ol class="flow">${[['상품 읽기', '제목, 설명, 성분을 원문 그대로 저장', 'AI'], ['검색어, 경쟁사', '한 번 확인하면 고정돼서 결과가 흔들리지 않아요', '나'], ['고객 말', '유튜브 댓글과 붙여넣은 리뷰', 'AI'], ['영상', '매출, 급상승, 반응 상위 영상의 첫 3초를 분석', 'AI'], ['빈틈', '많이 말하는데 경쟁사가 안 다루는 주제', 'AI'], ['후킹', '근거 없거나 뻔하거나 겹치면 자동 탈락', '나'], ['가이드', '승인한 후킹만 영문 촬영 가이드 PDF로', 'AI'], ['성과', '3초 유지율과 판매를 쌓아 다음 기획에 반영', '나']].map(x => `<li><b>${x[0]}</b><span>${x[1]}</span><em>${x[2]}</em></li>`).join('')}</ol>
+  <ol class="flow">${[['상품 읽기', '제목, 설명, 성분을 원문 그대로 저장', 'AI'], ['검색어, 경쟁사', '한 번 확인하면 고정돼서 결과가 흔들리지 않아요', '나'], ['고객 말', '틱톡과 유튜브 댓글, 붙여넣은 리뷰', 'AI'], ['영상', '매출, 급상승, 반응 상위 영상의 첫 3초를 분석', 'AI'], ['빈틈', '많이 말하는데 경쟁사가 안 다루는 주제', 'AI'], ['후킹', '근거 없거나 뻔하거나 겹치면 자동 탈락', '나'], ['가이드', '승인한 후킹만 영문 촬영 가이드 PDF로', 'AI'], ['성과', '3초 유지율과 판매를 쌓아 다음 기획에 반영', '나']].map(x => `<li><b>${x[0]}</b><span>${x[1]}</span><em>${x[2]}</em></li>`).join('')}</ol>
   ${rows.length ? `<section style="margin-top:44px"><h2>지금까지 배운 것</h2><p class="lead">같은 방식으로 5편 이상 올려야 비교할 수 있어요.</p>${learnTable(rows)}</section>` : ''}</div>`;
   $('#demo').onclick = () => { try { const old = readAll().find(p => !p.broken && isDemo(p)); if (old) localStorage.removeItem(KEY + old.id); const p = store(createProject('https://www.amazon.com/dp/' + DEMO_ASIN)); location.hash = '#/' + p.id; } catch (x) { fail(x); } };
   $('#new').onsubmit = e => { e.preventDefault(); try { const p = createProject(e.target.link.value), old = readAll().find(x => !x.broken && x.input.asin && x.input.asin === p.input.asin && x.input.market === p.input.market); if (old && !confirm('이미 분석한 상품이에요. 새로 하나 더 만들까요?\n취소하면 기존 분석을 열어요.')) { location.hash = '#/' + old.id; return; } store(p); location.hash = '#/' + p.id; } catch (x) { $('#err').textContent = x instanceof Bad ? x.message : '처리하지 못했어요.'; } };
@@ -2329,7 +2329,7 @@ function guide(p) {
   ].join('');
   const ta = (k, l, v) => `<label class="f">${l}<textarea name="${k}">${esc(v)}</textarea></label>`;
   return `<section>${wait.length ? `<div class="noprint"><p class="note">가이드가 아직 없는 승인 후킹이 ${wait.length}개 있어요. ${again(p, 'guide', '자동으로 만들기')} <button class="btn s" data-copy="guide">할 일 복사</button></p>${promptFor(p) ? '' : pasteBox('가이드 답 붙여넣기')}</div>` : ''}<div class="bar-top noprint"><div class="row">${ok.map(x => `<button class="btn ${x.id === h.id ? 'p' : ''}" data-guide="${x.id}">${esc(x.en.slice(0, 34))}${x.en.length > 34 ? '…' : ''}</button>`).join('')}</div><div class="row"><button class="btn" data-lang="${ko ? 'en' : 'ko'}">${ko ? '영어로 보기' : '한국어로 확인'}</button><button class="btn" data-editg>${editing ? '수정 닫기' : '수정'}</button><button class="btn p" data-print>PDF 저장</button></div></div>
-  ${p.guideRisks[h.id]?.length ? `<p class="note noprint"><b>고쳐야 할 표현</b><br>${p.guideRisks[h.id].map(x => `${esc(x.risk.reason)}: "${esc(x.risk.word)}" (${esc(x.text.slice(0, 80))})`).join('<br>')}</p>` : ''}${g.checkFirst ? `<p class="note noprint"><b>보내기 전 확인</b><br>${esc(g.checkFirst).replace(/\s*(?=\(\d\)\s)/g, '<br>')}</p>` : ''}${ko ? '<p class="note noprint">한국어는 확인용이에요. 크리에이터에게는 영어로 저장해 보내세요.</p>' : ''}
+  ${p.guideRisks[h.id]?.length ? `<p class="note noprint"><b>고쳐야 할 표현</b><br>${p.guideRisks[h.id].map(x => `${esc(x.risk.reason)}: "${esc(x.risk.word)}" (${esc(x.text.slice(0, 80))})`).join('<br>')}</p>` : ''}${g.checkFirst ? `<p class="note noprint"><b>보내기 전 확인</b><br>${esc(g.checkFirst).replace(/\s+(?=\(\d\)\s)/g, '<br>')}</p>` : ''}${ko ? '<p class="note noprint">한국어는 확인용이에요. 크리에이터에게는 영어로 저장해 보내세요.</p>' : ''}
   ${editing ? `<form id="gf" class="noprint" data-id="${h.id}"><div class="g2">${ta('intro', '영상을 찍는 이유 (영어)', g.intro)}${ta('introKo', '한국어', g.introKo)}</div>${g.scenes.map((s, i) => `<h3>장면 ${i + 1}</h3><div data-scene class="g2"><label class="f">시간<input name="time" value="${esc(s.time)}"></label><span></span>${ta('say', '대사 (영어)', s.say)}${ta('sayKo', '대사 뜻', s.sayKo)}${ta('shot', '화면 (영어)', s.shot)}${ta('shotKo', '화면 설명', s.shotKo)}</div>`).join('')}<div class="g2">${ta('caption', '캡션', g.caption)}<div><label class="f">태그할 계정<input name="handle" value="${esc(g.handle)}"></label><label class="f">해시태그<input name="hashtags" value="${esc(g.hashtags)}"></label></div></div><button class="btn p" style="margin-bottom:26px">저장</button></form>` : ''}
   <div class="deck" lang="${ko ? 'ko' : 'en'}">${slides}</div></section>`;
 }
@@ -2386,8 +2386,8 @@ function bind() {
 
 function route() {
   const [, id, t] = location.hash.split('/');
-  if (!id) { document.title = 'DANEA - Lens'; return home(); }
-  if (id === 'settings') { document.title = '연결 설정 · DANEA - Lens'; return settings(); }
+  if (!id) { document.title = 'DANEA - Lens'; home(); return scrollTo(0, 0); }
+  if (id === 'settings') { document.title = '연결 설정 · DANEA - Lens'; settings(); return scrollTo(0, 0); }
   try {
     const same = P?.id === id, before = tab;
     P = view(load(id));
