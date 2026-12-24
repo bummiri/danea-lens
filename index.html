@@ -528,6 +528,18 @@ function voicePower(voices) {
   const n = voices.length, reviews = voices.filter(v => v.type === 'review').length, places = new Set(voices.map(v => v.url)).size, lean = voiceLean(voices);
   return { n, reviews, places, lean, level: n >= 50 && places >= 3 && !lean ? 'good' : n >= 30 && !lean ? 'ok' : 'weak' };
 }
+// AI가 본 적 없는 내용물 색을 지어내는 일이 있다. "이 노란 젤"처럼 우리 상품을 가리키면서 상품 글에 없는 색을 말하면 떨어뜨린다.
+const HUES = [['yellow', '노란|노랑'], ['pink', '분홍|핑크'], ['blue', '파란|푸른'], ['green', '초록|녹색'], ['purple', '보라'], ['orange', '주황'], ['red', '빨간|붉은색'], ['brown', '갈색'], ['black', '검은|까만'], ['white', '하얀|흰'], ['golden|gold', '금빛|황금'], ['clear|transparent', '투명한'], ['milky', '우윳빛|뽀얀']];
+const STUFF = 'gel|serum|cream|balm|essence|toner|lotion|oil|formula|liquid|mask|ampoule|powder|cleanser|foam', STUFF_KO = '젤|세럼|크림|밤|에센스|토너|로션|오일|제형|액체|마스크|앰플|파우더|클렌저|거품';
+function madeUpColor(h, p) {
+  const facts = productText(p.product) + ' ' + p.proofs.filter(x => x.source === 'user').map(x => x.quote).join(' ').toLowerCase();
+  for (const [en, ko] of HUES) {
+    if (new RegExp('\\b(?:' + en + ')\\b|' + ko, 'i').test(facts)) continue;
+    const m = new RegExp('\\b(?:this|the|our|my|your) (?:\\w+ ){0,2}(?:' + en + ') (?:\\w+ ){0,2}(?:' + STUFF + ')\\b', 'i').exec(h.en || '') || new RegExp('(?:' + ko + ')(?:색)? (?:\\S+ )?(?:' + STUFF_KO + ')').exec([h.ko, h.firstShot, h.concept].filter(Boolean).join(' '));
+    if (m) return m[0];
+  }
+  return '';
+}
 function judgeHook(h, p, gaps, kept) {
   const g = gaps.find(x => x.id === h.themeId);
   const vs = (h.voiceIds || []).map(id => p.voices.find(v => v.id === id));
@@ -544,6 +556,8 @@ function judgeHook(h, p, gaps, kept) {
     if (bad) return no('proof', '제품 원문에서 찾을 수 없는 근거예요: ' + bad.quote);
     if (!ps.some(x => x.themes?.includes(h.themeId))) return no('proof', '다른 주제의 근거예요. "' + g.label + '"을 증명할 자료가 필요해요');
   }
+  const hue = madeUpColor(h, p);
+  if (hue) return no('fact', '상품 글에 없는 색이에요: "' + hue + '". 실제 색이 맞으면 직접 확인한 근거로 넣어 주세요');
   const risk = riskyWords(h.en, p.product);
   if (risk) return no('risk', risk.reason + ': ' + risk.word);
   const named = p.competitors.find(c => c.brand && hasPhrase(h.en, c.brand));
@@ -1051,7 +1065,7 @@ ${p.voices.slice(-300).map(v => v.id + ': ' + cut(v.text, 300)).join('\n')}
 
 답은 {"themes":[{"id":"","label":""}]} 모양의 JSON 하나만 주세요.`;
 const tagPrompt = (themes, rows, who) => `${who}을 맞는 주제에 연결해 주세요. ${DATA}
-- 모든 번호를 하나씩 읽고, 실제로 그 이야기를 하는 주제를 1~3개 골라요. 맞는 주제가 정말 없을 때만 빈 목록으로 두세요.
+- 모든 번호를 하나씩 읽고, 그 이야기를 하는 주제를 1~3개 골라요. 불만만이 아니라 질문, 걱정, 그 문제가 없어서 좋았다는 말도 같은 주제예요. 예: "자극이 하나도 없었다", "민감성인데 써도 되나요"는 둘 다 자극 주제예요. 맞는 주제가 정말 없을 때만 빈 목록으로 두세요.
 
 주제:
 ${themes.map(t => t.id + ': ' + t.label).join('\n')}
@@ -1060,18 +1074,19 @@ ${themes.map(t => t.id + ': ' + t.label).join('\n')}
 ${rows.map(r => r.id + ': ' + cut(r.text, 400)).join('\n')}
 
 답은 {"${rows[0].id}":["${themes[0].id}"]} 모양의 JSON 하나만, 모든 번호를 넣어서 주세요.`;
-const proofPrompt = (p, themes, lines) => `고객이 말하는 주제마다, 우리 상품 글에서 그 말에 답이 되는 문장 번호를 골라 주세요. ${DATA}
-- 고객의 불만이나 걱정에 우리 상품이 어떻게 다른지, 또는 고객의 질문에 대한 답이 그 문장에 실제로 적혀 있어야 해요. 예: "피부가 예민해서 걱정"에는 "민감한 피부에도 순하다"고 적힌 문장.
-- 주제마다 모든 문장을 하나씩 대 보세요. 한 문장이 여러 주제의 답이어도 돼요. 가장 분명한 것부터 최대 3개.
-- 같은 낱말이 나온다고 고르지 마세요. 답이 되는 문장이 없으면 빈 목록으로 두세요.
+// 우리 근거와 경쟁사 문구를 같은 기준으로 잰다. 고객은 "따갑다"고 하고 회사는 "순하다"고 하므로, 같은 말인지가 아니라 답이 되는지를 묻는다.
+const answerPrompt = (themes, rows, who) => `고객이 말하는 주제마다, ${who}에서 그 말에 답이 되는 문장 번호를 골라 주세요. ${DATA}
+- 고객은 불만이나 질문으로 말하고, 회사는 장점으로 말해요. 말투가 달라도 답이 되면 골라요. 예: "피부가 따갑고 화끈거림"에는 "민감한 피부에도 순함", "자극이 적음"이라고 적힌 문장. "너무 기름짐"에는 "가볍고 끈적임 없음"이라고 적힌 문장.
+- 주제마다 모든 문장을 하나씩 대 보고, 답이 되는 문장은 빠짐없이 적으세요. 한 문장이 여러 주제의 답이어도 돼요.
+- 같은 낱말만 나올 뿐 답이 안 되는 문장은 빼세요. 답이 되는 문장이 없으면 빈 목록으로 두세요.
 
 주제:
 ${themes.map(t => t.id + ': ' + t.label).join('\n')}
 
-우리 상품 글:
-${lines.map((s, i) => 'S' + (i + 1) + ': ' + s).join('\n')}
+${who}:
+${rows.map(r => r.id + ': ' + cut(r.text, 400)).join('\n')}
 
-답은 {"proof":{"${themes[0].id}":["S1"]}} 모양의 JSON 하나만, 모든 주제를 넣어서 주세요.`;
+답은 {"answer":{"${themes[0].id}":["${rows[0].id}"]}} 모양의 JSON 하나만, 모든 주제를 넣어서 주세요.`;
 const lookPrompt = (p, v) => (v.talk ? `이 영상의 자동 자막이에요. 말한 문장을 적을 때는 들리는 대로 적고, 자막과 맞는지 확인하세요. 자막에 틀린 글자가 있을 수 있어요.\n${v.talk}\n\n` : '') + `이 짧은 영상을 끝까지 보고 구조를 정리해 주세요.
 우리 상품: ${cut(p.product.title, 200)}
 영상 번호: ${v.id}
@@ -1234,7 +1249,7 @@ ${seen.map(v => '- ' + (v.look.device || '방식 모름') + ': ' + cut(v.look.sc
 - 생각을 넓히는 방법: 고객의 까칠한 댓글을 화면에 띄우고 바로 답하기, 단점처럼 들리는 말로 시작하기, 엉뚱한 물건으로 재거나 비교하기, 실패할 것 같은 상황을 일부러 만들기, 규칙이 있는 내기, 물건이나 다른 사람의 눈으로 보기, 결과부터 보여 주고 거꾸로 가기, 뜻밖의 장소에서 하기, 소리만으로 맞히게 하기.
 - 첫 장면(firstShot)은 소리를 꺼도 "저게 뭐지?" 싶어야 해요. 상품을 들고 설명하는 장면은 안 돼요.
 - 크리에이터 한 명이 휴대폰과 집에 있는 물건으로 하루 안에 찍을 수 있어야 해요. 위험하거나 남을 속이는 장면은 안 돼요.${forBeauty(p, B_IDEA)}
-${forBeauty(p, B_MAKE + '\n')}- 결과가 정해진 것처럼 말하지 마세요. 우리 상품 글에 있는 사실만 증명 거리로 쓰세요.
+${forBeauty(p, B_MAKE + '\n')}- 결과가 정해진 것처럼 말하지 마세요. 우리 상품 글에 있는 사실만 증명 거리로 쓰세요. 내용물 색, 향, 용기 모양(펌프, 스포이트)은 상품 글에 적혀 있을 때만 말하세요.
 - en은 영어로 ${LIMITS.maxHookWords}단어 이하, 친구에게 말하듯. 치료, 보장, 최고 같은 표현, 경쟁사 이름, 크리에이터가 겪지 않은 경험은 자동 탈락이에요.
 - concept은 영상 전체 흐름과 마지막에 무엇이 밝혀지는지, why는 왜 이 고객에게 먹힐지 한국어로. device는 방식의 짧은 이름, 같은 주제 안에서는 서로 달라야 해요.
 - voiceIds와 proofIds는 그 빈틈 아래에 적힌 번호만 쓰세요.
@@ -1731,6 +1746,9 @@ const run = {
 
   async analysis(env, p) {
     env.say('빈틈을 찾고 후킹을 만들고 있어요. 1~3분 걸릴 수 있어요');
+    return checkRivals(env, p, await this.sorted(env, p));
+  },
+  async sorted(env, p) {
     const out = await askSteps(env, p, 'analysis'), got = applyReply(p, out).project;
     // 고객 말을 절반도 못 이었으면 모은 자료를 버린 셈이다. 일을 나눠서 다시 정리한다.
     if (p.voices.length < 20 || got.voices.filter(v => v.themes.length).length * 2 >= p.voices.length) return out;
@@ -1739,6 +1757,19 @@ const run = {
   async guide(env, p) { env.say('촬영 가이드를 쓰고 있어요'); return askSteps(env, p, 'guide'); },
 };
 
+// 경쟁사가 이미 하는 말을 놓치면 가짜 빈틈이 생긴다. 우리 근거와 같은 기준으로 한 번 더 대조하고, 하나라도 찾으면 말하는 것으로 본다.
+async function checkRivals(env, p, out) {
+  const d = readReply(out), a = d.steps.find(s => s.action === 'analysis')?.body, rows = p.claims.slice(-300); if (!a || !rows.length) return out;
+  env.say('경쟁사가 이미 하는 말인지 한 번 더 대조하고 있어요');
+  const ids = new Set(rows.map(c => c.id)), themes = many(a.themes), all = a.claimThemes = { ...a.claimThemes };
+  try {
+    for (let i = 0; i < rows.length; i += 40) {
+      const got = readJson(await ask(env, answerPrompt(themes, rows.slice(i, i + 40).map(c => ({ id: c.id, text: c.brand + ' | ' + c.text })), '경쟁사 문구'), { job: 'video' })).answer || {};
+      for (const t of themes) for (const c of many(got[t.id])) if (ids.has(c)) all[c] = [...new Set([...many(all[c]), t.id])];
+    }
+  } catch (e) { if (env.signal?.aborted || !(e instanceof Bad)) throw e; env.warn('경쟁사 문구를 한 번 더 대조하지 못했어요. 빈틈이 실제보다 많아 보일 수 있으니 경쟁사 문구를 직접 확인해 주세요.'); return out; }
+  return JSON.stringify(d);
+}
 async function sortAgain(env, p, got) {
   const easy = async t => readJson(await ask(env, t, { job: 'video' })), chunk = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
   env.say('고객 말 ' + p.voices.length + '건을 주제별로 빠짐없이 정리하고 있어요');
@@ -1748,9 +1779,11 @@ async function sortAgain(env, p, got) {
   for (const h of got.hooks) { const t = got.themes.find(t => t.id === h.themeId); if (t && !seen.has(t.id)) { seen.add(t.id); themes.push({ id: t.id, label: t.label }); } }
   const tag = async (rows, who) => { const ok = new Set(rows.map(r => r.id)), all = {}; for (const part of chunk(rows, 25)) { const g = await easy(tagPrompt(themes, part, who)); for (const [id, l] of Object.entries(g || {})) if (ok.has(id)) all[id] = many(l).filter(t => seen.has(t)).slice(0, 3); } return all; };
   const voiceThemes = await tag(p.voices.slice(-300), '고객이 쓴 말');
+  // 가벼운 모델은 읽지 않고 빈칸으로 두기도 한다. 빈칸만 한 번 더 읽힌다.
+  const blank = p.voices.slice(-300).filter(v => !voiceThemes[v.id]?.length); if (blank.length >= 5) for (const [id, l] of Object.entries(await soft(env, '남은 고객 말 정리는', () => tag(blank, '고객이 쓴 말')) || {})) if (l.length) voiceThemes[id] = l;
   env.say('경쟁사가 하는 말과 우리 근거를 같은 주제로 맞추고 있어요');
   const claimThemes = await tag(p.claims.slice(-300), '경쟁사가 하는 말');
-  const lines = listingLines(p.product), picked = (await easy(proofPrompt(p, themes, lines))).proof || {}, by = new Map();
+  const lines = listingLines(p.product), picked = (await easy(answerPrompt(themes, lines.map((text, i) => ({ id: 'S' + (i + 1), text })), '우리 상품 글'))).answer || {}, by = new Map();
   for (const t of themes) for (const n of many(picked[t.id]).slice(0, 3)) { const q = lines[Number(String(n).replace(/\D/g, '')) - 1]; if (q) by.set(q, [...(by.get(q) || []), t.id]); }
   // 첫 분석이 이미 찾은 근거와 같은 문장이면 하나로 합친다
   for (const x of got.proofs.filter(x => x.source !== 'user')) { const q = lines.find(s => s.includes(x.quote)) || x.quote; by.set(q, [...new Set([...(by.get(q) || []), ...x.themes])]); }
