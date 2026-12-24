@@ -607,7 +607,8 @@ const num = v => v === '' || v == null || !Number.isFinite(Number(v)) || Number(
 // 아마존 표시가 아니라 외부 서비스가 추정한 판매량. 화면에서 구분할 수 있게 표시해 둔다
 const estBand = v => { const n = Math.round(num(v) || 0); return n > 0 ? { min: n, label: '약 ' + n.toLocaleString('en-US'), est: true } : null; };
 const safeLink = v => { try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; } };
-const count = v => { const d = String(v ?? '').replace(/[^\d]/g, ''); return d ? Number(d) : null; };
+// "4.6 out of 5 stars"처럼 평점이 잘못 들어오면 리뷰 수로 읽지 않는다
+const count = v => { if (/out of|stars?\b|von 5|sur 5|5つ星/i.test(String(v ?? ''))) return null; const d = String(v ?? '').replace(/[^\d]/g, ''); return d ? Number(d) : null; };
 const stars = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return n >= 0 && n <= 5 ? n : null; };
 const nextId = (list, prefix) => prefix + (list.reduce((m, x) => Math.max(m, Number(String(x.id).slice(prefix.length)) || 0), 0) + 1);
 const isAsin = a => /^[A-Z0-9]{10}$/.test(a);
@@ -1297,7 +1298,9 @@ async function call(env, service, url, { method = 'GET', body, ms = 60000, cost 
       if (String(d?.code) === '1053') throw new Skip('지워졌거나 볼 수 없는 영상이에요.');
       if (r.status === 401 || r.status === 403 || /api.?key|secret.?key|unauthor|token/i.test(e)) throw new Bad(name + ' 키가 맞지 않아요. 연결 설정에서 다시 넣어 주세요.');
       if (r.status === 402 || r.status === 429 || /credit|insufficient|quota|rate.?limit|balance|积分/i.test(e)) throw new Limit(name + ' 크레딧이 모자라거나 너무 자주 불렀어요. 남은 크레딧을 확인해 주세요.');
-      throw new Bad(name + '가 요청을 처리하지 못했어요 (' + r.status + ').');
+      // 성공이라고 답하면서 내용은 실패인 때가 있다. 한 번만 다시 묻고, 안 되면 그 조회만 건너뛴다
+      if (r.ok && n < 1) { await env.wait(1500); continue; }
+      throw new Skip(name + '가 요청을 처리하지 못했어요 (' + r.status + ').');
     }
     if (service === 'apify') {
       if (r.status === 402 || r.status === 429 || /usage.{0,12}limit|limit.{0,12}exceed|not.enough.usage/i.test(e)) throw new Limit('Apify 이번 달 한도를 다 썼거나 너무 자주 불렀어요.');
@@ -1610,13 +1613,18 @@ async function kaloVideos(env, p) {
   const other = await wrongKind(env, p, [...new Set([...tops, ...rivals.map(x => x[0])])]);
   for (const r of tops) if (picks.size < 4 && !other.has(r)) pick(r, l.query);
   for (const [r, b] of rivals) if (!other.has(r)) pick(r, b);
+  let lost = 0;
   for (const [id, g] of picks) {
     env.say('"' + g.name.slice(0, 36) + '" 상품이 걸린 영상을 읽고 있어요');
-    for (const v of await rank('video/rank', { product_id: id, sort_field: { field: 'revenue', type: 'DESC' } })) {
+    // 상품 하나를 못 읽어도 이미 받은 영상은 버리지 않는다
+    let list; try { list = await rank('video/rank', { product_id: id, sort_field: { field: 'revenue', type: 'DESC' } }); } catch (e) { if (!(e instanceof Skip)) throw e; lost++; continue; }
+    for (const v of list) {
       if (!v.video_id || !v.belonged_creator_handle || items.has(v.video_id)) continue;
       items.set(v.video_id, { url: 'https://www.tiktok.com/@' + encodeURIComponent(v.belonged_creator_handle) + '/video/' + v.video_id, title: v.video_title, product: g.name, posted: isoDay(v.publish_date), views: v.views, likes: v.digg_count, comments: v.comment_count, shares: v.share_count, revenue: v.revenue, ad: v.ad === 1, adViews: v.ad_view_ratio, found: g.found, via: 'Kalodata' });
     }
   }
+  if (lost && !items.size) throw new Bad('칼로데이터가 지금 영상을 주지 못해요. 잠시 뒤 다시 눌러 주세요.');
+  if (lost) env.warn('칼로데이터가 상품 ' + lost + '개의 영상을 주지 못해서 나머지로 진행했어요.');
   return { items: [...items.values()], out: 0 };
 }
 const seconds = s => { const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s || ''); return m ? (m[1] || 0) * 3600 + (m[2] || 0) * 60 + Number(m[3] || 0) : Infinity; };
