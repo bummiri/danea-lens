@@ -1450,6 +1450,7 @@ async function kaloReviews(env, p) {
       let d; try { d = await kalo(env, 'product/comments', { product_id: String(r.product_id), region, page_number: page, page_size: 100 }, 0.01); } catch (e) { if (!(e instanceof Skip)) throw e; env.warn('일부 상품의 리뷰는 건너뛰었어요. ' + e.message); break; }
       got.push(...d); if (d.length < 100) break;
     }
+    out.read = (out.read || 0) + got.length;
     out.push(...got.map(c => { const text = String(c.display_text || '').trim(), n = tellScore(text, c.rating); return { text, n, stars: c.rating, at: c.review_timestamp }; })
       .filter(c => { const k = c.text.toLowerCase(), told = c.text.match(TELLS); if (c.text.length < 20 || c.text.length > 700 || seen.has(k) || (SHIP.test(c.text) && !told)) return false; seen.add(k); return true; })
       .sort((a, b) => b.n - a.n || b.text.length - a.text.length).slice(0, 70)
@@ -1461,12 +1462,12 @@ const canReview = (p, keys) => !!p.plan?.locked && !!p.product && useKalo(p, key
 async function buyerReviews({ load, save, keys, say = () => {}, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load();
   if (!canReview(p, keys)) throw new Bad('검색어를 고정하고 Kalodata와 Gemini를 연결해 주세요. 리뷰는 미국과 싱가포르만 읽을 수 있어요.');
-  const old = new Set(p.voices.map(v => v.text.toLowerCase())), pool = (await kaloReviews(env, p)).filter(c => !old.has(c.text.toLowerCase()));
+  const old = new Set(p.voices.map(v => v.text.toLowerCase())), all = await kaloReviews(env, p), pool = all.filter(c => !old.has(c.text.toLowerCase()));
   const items = await pickTalk(env, p, pool);
   if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.');
   if (!items.length) throw new Bad('새로 넣을 만한 구매자 리뷰를 찾지 못했어요.');
   save(apply(load(), 'voices', { items }).project);
-  return { read: pool.length, added: items.length };
+  return { read: all.read || 0, added: items.length };
 }
 // 수집기 한 번 실행. 한도(cap)를 넘으면 Apify가 스스로 멈춘다.
 const actor = async (env, name, body, cap, cost, once, fields) => many(await call(env, 'apify', APIFY + 'acts/' + name + '/run-sync-get-dataset-items?' + new URLSearchParams({ maxTotalChargeUsd: cap, timeout: 280, ...(fields && { fields }) }), { method: 'POST', body, ms: 300000, cost, once }));
