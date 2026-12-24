@@ -417,6 +417,11 @@ function suggestCompetitors(screened, plan, n = LIMITS.competitors) {
 function productText(p) {
   return norm([p?.title, ...(p?.bullets || []), p?.ingredients, p?.description].filter(Boolean).join(' \n '));
 }
+// 근거로 쓸 수 있는 문장 목록. 번호로 고르게 하면 글자가 틀리거나 지어낼 수 없다.
+function listingLines(p) {
+  const seen = new Set();
+  return [p?.title, ...(p?.bullets || []), p?.ingredients, p?.description].filter(Boolean).flatMap(t => String(t).split(/(?<=[.!?。！？])\s+|\n+/)).map(s => s.replace(/^[^\p{L}\p{N}[("']+/u, '').trim()).filter(s => s.length >= 12 && s.length <= 400 && !seen.has(norm(s)) && seen.add(norm(s))).slice(0, 80);
+}
 function checkProof(proof, product) {
   if (proof.source === 'user') return { ok: !!proof.quote?.trim(), level: 'test' };
   const ok = !!proof.quote && norm(proof.quote).length >= 4 && productText(product).includes(norm(proof.quote));
@@ -1055,14 +1060,18 @@ ${themes.map(t => t.id + ': ' + t.label).join('\n')}
 ${rows.map(r => r.id + ': ' + cut(r.text, 400)).join('\n')}
 
 답은 {"${rows[0].id}":["${themes[0].id}"]} 모양의 JSON 하나만, 모든 번호를 넣어서 주세요.`;
-const proofPrompt = (p, themes) => `우리 상품 글에서 각 주제를 뒷받침하는 부분을 글자 그대로 복사해 주세요. 한 글자도 바꾸지 말고, 뒷받침하는 글이 없는 주제는 빼세요. 억지로 붙이지 마세요.
+const proofPrompt = (p, themes, lines) => `고객이 말하는 주제마다, 우리 상품 글에서 그 말에 답이 되는 문장 번호를 골라 주세요. ${DATA}
+- 고객의 불만이나 걱정에 우리 상품이 어떻게 다른지, 또는 고객의 질문에 대한 답이 그 문장에 실제로 적혀 있어야 해요. 예: "피부가 예민해서 걱정"에는 "민감한 피부에도 순하다"고 적힌 문장.
+- 주제마다 모든 문장을 하나씩 대 보세요. 한 문장이 여러 주제의 답이어도 돼요. 가장 분명한 것부터 최대 3개.
+- 같은 낱말이 나온다고 고르지 마세요. 답이 되는 문장이 없으면 빈 목록으로 두세요.
 
 주제:
 ${themes.map(t => t.id + ': ' + t.label).join('\n')}
 
-${productBlock(p)}
+우리 상품 글:
+${lines.map((s, i) => 'S' + (i + 1) + ': ' + s).join('\n')}
 
-답은 {"proofs":[{"quote":"상품 글에서 복사한 부분","themes":["${themes[0].id}"]}]} 모양의 JSON 하나만 주세요.`;
+답은 {"proof":{"${themes[0].id}":["S1"]}} 모양의 JSON 하나만, 모든 주제를 넣어서 주세요.`;
 const lookPrompt = (p, v) => (v.talk ? `이 영상의 자동 자막이에요. 말한 문장을 적을 때는 들리는 대로 적고, 자막과 맞는지 확인하세요. 자막에 틀린 글자가 있을 수 있어요.\n${v.talk}\n\n` : '') + `이 짧은 영상을 끝까지 보고 구조를 정리해 주세요.
 우리 상품: ${cut(p.product.title, 200)}
 영상 번호: ${v.id}
@@ -1622,7 +1631,7 @@ const run = {
     const plus = await soft(env, '상세페이지 아래쪽(A+) 글은', async () => (await canopy(env, p, 'product/a-plus-content', { asin: p.input.asin })).amazonProduct?.aPlusContent?.text);
     return pack(p, ['product', {
       asin: p.input.asin, title: x.title, brand: shortBrand(x.title, x.brand), price: x.price?.display ?? x.price?.value, currency: x.price?.currency, rating: x.rating, reviews: x.ratingsTotal, image: x.mainImageUrl,
-      category: many(x.categories)[0]?.breadcrumbPath || many(x.categories)[0]?.name, bullets: many(x.featureBullets), ingredients: many(x.technicalSpecifications).map(s => s.name + ': ' + s.value).join('\n'), description: [x.subtitle, x.itemHighlights, plus].filter(Boolean).join('\n'),
+      category: many(x.categories)[0]?.breadcrumbPath || many(x.categories)[0]?.name, bullets: many(x.featureBullets), ingredients: many(x.technicalSpecifications).filter(s => !/^(?:customer reviews|best sellers rank|asin)$/i.test(String(s.name).trim()) && !/function\s*\(|\bvar /.test(String(s.value))).map(s => s.name + ': ' + s.value).join('\n'), description: [x.subtitle, x.itemHighlights, plus].filter(Boolean).join('\n'),
       note: '상세 이미지 속 글과 지난달 구매 표시는 자동으로 읽지 못해요. 후킹 근거로 쓸 문장이 있으면 직접 추가해 주세요.',
     }]);
   },
@@ -1741,7 +1750,11 @@ async function sortAgain(env, p, got) {
   const voiceThemes = await tag(p.voices.slice(-300), '고객이 쓴 말');
   env.say('경쟁사가 하는 말과 우리 근거를 같은 주제로 맞추고 있어요');
   const claimThemes = await tag(p.claims.slice(-300), '경쟁사가 하는 말');
-  const proofs = [...got.proofs.filter(x => x.source !== 'user'), ...many((await easy(proofPrompt(p, themes))).proofs)].map(x => ({ quote: String(x.quote || ''), themes: many(x.themes).filter(t => seen.has(t)) })).filter(x => x.themes.length && checkProof({ ...x, source: 'listing' }, p.product).ok);
+  const lines = listingLines(p.product), picked = (await easy(proofPrompt(p, themes, lines))).proof || {}, by = new Map();
+  for (const t of themes) for (const n of many(picked[t.id]).slice(0, 3)) { const q = lines[Number(String(n).replace(/\D/g, '')) - 1]; if (q) by.set(q, [...(by.get(q) || []), t.id]); }
+  // 첫 분석이 이미 찾은 근거와 같은 문장이면 하나로 합친다
+  for (const x of got.proofs.filter(x => x.source !== 'user')) { const q = lines.find(s => s.includes(x.quote)) || x.quote; by.set(q, [...new Set([...(by.get(q) || []), ...x.themes])]); }
+  const proofs = [...by].map(([quote, l]) => ({ quote, themes: l })).map(x => ({ quote: String(x.quote || ''), themes: many(x.themes).filter(t => seen.has(t)) })).filter(x => x.themes.length && checkProof({ ...x, source: 'listing' }, p.product).ok);
   const said = t => Object.keys(voiceThemes).filter(id => voiceThemes[id].includes(t));
   const hooks = got.hooks.map(h => { const mine = said(h.themeId), keep = h.voiceIds.filter(id => mine.includes(id)); return { ...h, voiceIds: (keep.length ? keep : mine).slice(0, 5), proofIds: proofs.map((x, i) => x.themes.includes(h.themeId) ? 'P' + (i + 1) : null).filter(Boolean).slice(0, 3) }; });
   const used = new Set([...Object.values(voiceThemes).flat(), ...Object.values(claimThemes).flat(), ...hooks.map(h => h.themeId)]);
@@ -1758,8 +1771,8 @@ async function sharpen(env, load, save) {
     await soft(env, label, async () => { const items = many(readJson(await ask(env, t, { ms: 280000 }))[key]); if (items.length && load().updatedAt === p.updatedAt) save(apply(load(), name, { items }).project); });
   };
   await step('추가 기획은', '빈틈마다 더 과감한 기획을 찾고 있어요. 몇 분 걸릴 수 있어요', ideaPrompt, 'ideas', 'ideas');
-  // 적게 나왔으면 빈틈마다 따로 물어본다
-  const q = load(), gaps = openGaps(q); if (gaps.length > 1 && q.hooks.length < 12) for (const g of gaps) await step('추가 기획은', '"' + g.label + '" 기획을 더 찾고 있어요', x => ideaPrompt(x, false, g.id), 'ideas', 'ideas');
+  // 검사를 통과한 것이 적으면 빈틈마다 따로 물어본다
+  const q = load(), gaps = openGaps(q), alive = view(q).hooks.filter(h => view(q).judge[h.id].pass).length; if (gaps.length > 1 && alive < 12) for (const g of gaps) await step('추가 기획은', '"' + g.label + '" 기획을 더 찾고 있어요', x => ideaPrompt(x, false, g.id), 'ideas', 'ideas');
   await step('심사는', '까다로운 시청자 눈으로 후킹을 심사하고 있어요', ratePrompt, 'scores', 'rate');
   return load();
 }
