@@ -1446,9 +1446,13 @@ const LIGHT = MODELS.at(-1), ORDER = { think: MODELS.slice(0, -1), plan: MODELS.
 async function ask(env, text, { ms = 120000, job = 'think' } = {}) {
   let last;
   const busy = (env.cache || env).busy ||= new Map(), free = m => !(Date.now() < busy.get(m)), best = ORDER[job], waits = !free('wait ' + job) ? [] : job === 'think' ? [45000, 90000] : job === 'plan' ? [45000] : [30000];
-  for (const wait of [0, ...waits, null]) {
+  // 마지막 모델까지 붐비면 포기하지 않고 두 번 더 해 본다. 하루 한도에 걸린 것이면 기다려도 소용없어서 그만둔다.
+  const naps = [20000, 40000];
+  for (let turn = 0, plan = [0, ...waits, null, ...naps.map(ms => ({ nap: ms }))]; turn < plan.length; turn++) {
+    const nap = plan[turn]?.nap, wait = nap ? null : plan[turn];
+    if (nap) { if (busy.get(LIGHT) - Date.now() > 6e5) break; env.say('AI가 붐벼서 잠깐 기다렸다가 다시 하고 있어요'); for (let n = nap; n > 0; n -= 5000) { if (env.signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); await env.wait(5000); } }
     // 기다려도 안 풀렸으면 한동안은 다시 기다리지 않는다
-    if (wait === null && waits.length) busy.set('wait ' + job, Date.now() + 9e5);
+    if (wait === null && !nap && waits.length) busy.set('wait ' + job, Date.now() + 9e5);
     // 하루 한도에 걸린 모델은 기다려도 풀리지 않는다
     const list = wait === null ? [LIGHT] : best.filter(m => wait ? !(busy.get(m) - Date.now() > 6e5) : free(m));
     if (wait && list.length) { env.say('좋은 AI 모델이 붐벼서 기다리고 있어요'); for (let n = wait; n > 0; n -= 5000) { if (env.signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); await env.wait(5000); } }
