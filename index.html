@@ -219,12 +219,10 @@ dl.kv ul{margin:0;padding-left:18px}
 nav.steps{overflow-y:hidden}
 
 .next .btn.ghost{background:transparent;color:var(--on);border-color:var(--on)}.next .btn.ghost:hover{background:var(--on);color:var(--ink)}
-.next #runmsg{color:var(--on);font-weight:650}
 .next.stop .btn{background:var(--hot);color:var(--on)}
 a.btn{text-decoration:none;display:inline-block}
 .svc{padding:18px 0;border-bottom:1px solid var(--line)}.svc h3{margin:0 0 4px}.svc .row{margin-top:10px}.svc input{flex:1;min-width:220px;border:1px solid var(--edge);border-radius:6px;padding:9px 11px;background:var(--field)}
 .next{position:relative;overflow:hidden}
-#runbar{position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--on);transform-origin:left;transition:transform .5s ease}
 
 /* 참고 영상. 움직이는 것은 지금 보고 있는 영상의 선 하나, 끝났을 때 한 번 드러나는 첫 문장뿐이다. */
 .vg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
@@ -254,7 +252,7 @@ a.btn{text-decoration:none;display:inline-block}
 .vd .nums{margin:16px 0 14px}
 @media(max-width:1100px){.vs{grid-template-columns:1fr}.strip{max-width:460px}}
 @media(max-width:860px){.vg{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding:2px 2px 8px}.vt{flex:0 0 152px;scroll-snap-align:start}}
-@media(prefers-reduced-motion:reduce){.scan{animation:none;top:50%}.vt.fresh .vl{animation:none}#runbar{transition:none}}
+@media(prefers-reduced-motion:reduce){.scan{animation:none;top:50%}.vt.fresh .vl{animation:none}}
 /* PC에서 상품이 쌓여도 새 상품과 설정 버튼은 늘 보인다 */
 @media screen and (min-width:861px){#rail{display:flex;flex-direction:column}#rail>*{flex:none}.rail-b{position:sticky;bottom:-22px;margin-top:auto;padding-bottom:22px;margin-bottom:-22px;background:var(--hot)}
 .bar-top:has([data-print]){position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0}}
@@ -262,6 +260,38 @@ a.btn{text-decoration:none;display:inline-block}
 textarea{field-sizing:content;max-height:340px}
 #rf select{min-height:41px}
 @media screen{.sheet{box-shadow:0 0 0 1px #2c2825}}
+
+/* 진행 카드. 아이폰의 실시간 현황처럼 검은 판 위에 링과 단계를 둔다. */
+.next.live{display:block;background:#1a1917;color:var(--ink);border-radius:24px;padding:20px 22px 18px;--ease:cubic-bezier(.22,1,.36,1);--pop:linear(0,.3 12%,.85 26%,1.07 38%,1.1 46%,1.03 60%,.99 74%,1)}
+.live :focus-visible{outline-color:var(--hot)}
+.lv{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;gap:16px;align-items:center}
+.ring{position:relative;width:56px;height:56px}
+.ring svg{display:block;width:100%;height:100%;fill:none;stroke:#34312e;stroke-width:5}
+.ring .fill{stroke:var(--hot);stroke-linecap:round;stroke-dasharray:100 100;stroke-dashoffset:100;transition:stroke-dashoffset .9s var(--ease)}
+.held .ring .fill{stroke:var(--ink);transition:stroke-dashoffset 1s linear}
+.ring em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:750;font-size:14.5px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.held .ring em{font-size:19px}
+.next.live b{font-size:17px;line-height:1.4;letter-spacing:-.015em}
+.next.live span{color:var(--sub);font-variant-numeric:tabular-nums}
+.lv-t{min-width:0}.lv-t span{display:block;margin-top:2px}
+.lv-r{text-align:right;white-space:nowrap}.lv-r strong{display:block;font-size:15px;font-weight:700}.lv-r span{display:block;font-size:13px}
+.next.live .btn{background:#34312e;color:var(--ink);border-color:transparent;border-radius:99px;padding:9px 16px}.next.live .btn:hover{background:var(--ink);color:var(--on)}.next.live .btn:active{transform:scale(.96)}
+.lv-s{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.lv-s i{display:block;position:relative;height:5px;border-radius:99px;background:#34312e;overflow:hidden}
+.lv-s i::before{content:"";position:absolute;inset:0;border-radius:99px;background:var(--hot);transform:translateX(-101%);transition:transform .8s var(--ease)}
+.lv-s [data-is=done] i::before{transform:none}
+/* 요청이 실제로 나가 있는 동안에만 빛이 지나간다 */
+.lv-s i::after{content:"";position:absolute;inset:0 auto 0 0;width:60%;background:linear-gradient(90deg,transparent,#ff6b00b0,transparent);opacity:0;transition:opacity .3s}
+.busy .lv-s [data-is=now] i::after{opacity:1;animation:pass 1.5s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes pass{from{transform:translateX(-105%)}to{transform:translateX(175%)}}
+.next.live .lv-s b{display:flex;align-items:center;font-size:13.5px;font-weight:600;color:var(--faint);margin-top:9px;transition:color .4s}
+.next.live .lv-s [data-is=done] b,.next.live .lv-s [data-is=now] b{color:var(--ink)}
+.lv-s [data-is=now] b{font-weight:750}
+.lv-s b svg{width:0;height:14px;flex:none;fill:none;stroke:var(--hot);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transform:scale(0);transition:width .45s var(--ease),margin .45s var(--ease),transform .6s var(--pop)}
+.lv-s [data-is=done] b svg{width:14px;margin-right:4px;transform:none}
+.lv-s span{display:block;min-height:20px;font-size:13px;line-height:20px}
+@media(max-width:1100px){.lv{grid-template-columns:56px minmax(0,1fr) auto}.lv-r{grid-column:2;grid-row:2;text-align:left;display:flex;gap:10px;align-items:baseline}.lv .btn{grid-column:3;grid-row:1}}
+@media(prefers-reduced-motion:reduce){.busy .lv-s [data-is=now] i::after{animation:none;width:100%;background:var(--hot);opacity:.45}.ring .fill,.lv-s i::before,.lv-s b,.lv-s b svg{transition:none!important}.next.live .btn:active{transform:none}}
 </style>
 </head>
 <body>
@@ -1521,7 +1551,8 @@ async function call(env, service, url, { method = 'GET', body, ms = 60000, cost 
   for (let n = 0; ; n++) {
     if (env.signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.');
     const t = AbortSignal.timeout(ms), signal = env.signal ? AbortSignal.any([env.signal, t]) : t;
-    let r, d = null;
+    const id = {}; let r, d = null;
+    env.pulse?.({ ask: 1, service, id });
     try {
       r = await env.fetch(url, { method, headers, body: body && JSON.stringify(body), signal });
       d = await r.json().catch(() => null);
@@ -1531,8 +1562,9 @@ async function call(env, service, url, { method = 'GET', body, ms = 60000, cost 
       if (service === 'apify' && t.aborted) throw new Skip('Apify가 너무 오래 걸려요.');
       if (service === 'gemini' && t.aborted) throw new Skip('Gemini가 너무 오래 답하지 않아요. 잠시 뒤 다시 눌러 주세요.');
       throw new Bad(t.aborted ? name + '가 너무 오래 답하지 않아요. 잠시 뒤 다시 눌러 주세요.' : name + '에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
-    }
+    } finally { env.pulse?.({ ask: -1, service, id }); }
     if (r.ok && d && !(service === 'kalo' && d.success !== true)) {
+      env.pulse?.({ hit: service });
       env.used?.(service, typeof cost === 'function' ? cost(d) : cost);
       if (memo) env.cache.set(memo, { at: Date.now(), d: structuredClone(d) });
       return d;
@@ -1578,6 +1610,33 @@ async function call(env, service, url, { method = 'GET', body, ms = 60000, cost 
 // 정확도가 시간보다 먼저다. 다만 무료 등급은 좋은 모델이 하루 20번쯤이라, 일마다 모델을 나누고 막힌 모델은 풀릴 때까지 부르지 않는다.
 // 분석과 기획은 가장 좋은 모델, 영상 보기는 한도가 따로인 3.6부터, 번호만 고르는 쉬운 일(easy)은 가벼운 모델부터 쓴다.
 const LIGHT = MODELS.at(-1), ORDER = { think: MODELS.slice(0, -1), plan: MODELS.slice(0, -1), video: ['gemini-3.6-flash', 'gemini-3.7-flash'], easy: [LIGHT, 'gemini-3.6-flash'] };
+// 답이 늦는 모델을 끝까지 기다리지 않는다. gap이 지나도 답이 없으면 다음 모델도 같이 부르고, 먼저 온 답을 쓴 뒤 나머지는 끊는다.
+// go(오류)가 참이면 다음 모델로 넘어가고, 아니면 바로 멈춘다.
+function firstAnswer(list, start, { gap, go, max = 3 }) {
+  return new Promise((ok, no) => {
+    const live = new Map(); let i = 0, timer, last, over = false;
+    const end = (f, v) => { over = true; clearTimeout(timer); for (const x of live.values()) x.ctrl.abort(); f(v); };
+    const next = () => {
+      clearTimeout(timer);
+      if (over) return;
+      if (i >= list.length) { if (!live.size) end(ok, { last }); return; }
+      if (live.size >= max) return;
+      const model = list[i++], ctrl = new AbortController(), at = Date.now(); live.set(model, { ctrl, at });
+      timer = setTimeout(next, gap);
+      start(model, ctrl.signal).then(out => { live.delete(model); if (!over) end(ok, { model, out, last, slow: [...live].map(([model, x]) => ({ model, ms: Date.now() - x.at })) }); },
+        e => { live.delete(model); if (over) return; if (!go(e)) return end(no, e); last = e; next(); });
+    };
+    next();
+  });
+}
+class Blank extends Bad {}
+const STOPPED = '멈췄어요. 여기까지 모은 자료는 남아 있어요.';
+// 붐벼서 쉬는 동안, 언제 다시 부르는지 화면에 알린다
+async function rest(env, ms, msg) {
+  env.say(msg); env.pulse?.({ hold: Date.now() + ms });
+  try { for (let n = ms; n > 0; n -= 5000) { if (env.signal?.aborted) throw new Bad(STOPPED); await env.wait(5000); } } finally { env.pulse?.({ hold: null }); }
+  env.say('AI를 다시 부르고 있어요');
+}
 async function ask(env, text, { ms = 120000, job = 'think' } = {}) {
   let last;
   const busy = (env.cache || env).busy ||= new Map(), free = m => !(Date.now() < busy.get(m)), best = ORDER[job], waits = !free('wait ' + job) ? [] : job === 'think' ? [45000, 90000] : job === 'plan' ? [45000] : [30000];
@@ -1585,19 +1644,29 @@ async function ask(env, text, { ms = 120000, job = 'think' } = {}) {
   const naps = [20000, 40000];
   for (let turn = 0, plan = [0, ...waits, null, ...naps.map(ms => ({ nap: ms }))]; turn < plan.length; turn++) {
     const nap = plan[turn]?.nap, wait = nap ? null : plan[turn];
-    if (nap) { if (busy.get(LIGHT) - Date.now() > 6e5) break; env.say('AI가 붐벼서 잠깐 기다렸다가 다시 하고 있어요'); for (let n = nap; n > 0; n -= 5000) { if (env.signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); await env.wait(5000); } }
+    if (nap) { if (busy.get(LIGHT) - Date.now() > 6e5) break; await rest(env, nap, 'AI가 붐벼서 잠깐 쉬고 있어요'); }
     // 기다려도 안 풀렸으면 한동안은 다시 기다리지 않는다
     if (wait === null && !nap && waits.length) busy.set('wait ' + job, Date.now() + 9e5);
     // 하루 한도에 걸린 모델은 기다려도 풀리지 않는다
     const list = wait === null ? [LIGHT] : best.filter(m => wait ? !(busy.get(m) - Date.now() > 6e5) : free(m));
-    if (wait && list.length) { env.say('좋은 AI 모델이 붐벼서 기다리고 있어요'); for (let n = wait; n > 0; n -= 5000) { if (env.signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); await env.wait(5000); } }
-    for (const model of list) {
+    if (wait && list.length) await rest(env, wait, '좋은 AI 모델이 붐벼서 기다리고 있어요');
+    if (!list.length) continue;
+    // 영상은 올리는 데 시간이 걸려서 더 오래 기다린다. 긴 분석은 그만큼 늦게 다음 모델을 부른다.
+    const got = await firstAnswer(list, async (model, stop) => {
+      const mine = { ...env, signal: env.signal ? AbortSignal.any([env.signal, stop]) : stop };
       let d;
-      try { d = await call(env, 'gemini', 'https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', ms, body: { model, input: text, store: false } }); }
-      catch (e) { if (e instanceof Limit || e instanceof Skip) { busy.set(model, Date.now() + Math.max(3e5, (e.after || 0) * 1000)); last = e; continue; } throw e; }
+      try { d = await call(mine, 'gemini', 'https://generativelanguage.googleapis.com/v1beta/interactions', { method: 'POST', ms, body: { model, input: text, store: false } }); }
+      catch (e) { if ((e instanceof Limit || e instanceof Skip) && !stop.aborted) busy.set(model, Date.now() + Math.max(3e5, (e.after || 0) * 1000)); throw e; }
       const out = (Array.isArray(d.steps) ? d.steps : []).filter(s => s?.type === 'model_output').flatMap(s => Array.isArray(s.content) ? s.content : []).filter(c => c?.type === 'text').map(c => c.text).join('');
-      if (out) { if (model === LIGHT && (job === 'think' || job === 'plan')) env.warn('좋은 AI 모델이 오늘 무료 횟수를 다 썼거나 붐벼서, 일부를 가벼운 모델로 했어요. 나중에 다시 만들면 더 좋아질 수 있어요.'); return out; }
-      last = new Bad('Gemini가 빈 답을 줬어요. 다시 눌러 주세요.');
+      if (!out) throw new Blank('Gemini가 빈 답을 줬어요. 다시 눌러 주세요.');
+      return out;
+    }, { gap: env.gap ?? (typeof text === 'string' ? ms / 3 : ms * 2 / 3), go: e => !env.signal?.aborted && (e instanceof Limit || e instanceof Skip || e instanceof Blank) });
+    last = got.last || last;
+    if (got.out) {
+      // 한참 답이 없던 모델은 잠깐 쉬게 해서 다음 일에서 또 기다리지 않는다
+      for (const x of got.slow) if (x.ms > ms / 2) busy.set(x.model, Date.now() + 3e5);
+      if (got.model === LIGHT && (job === 'think' || job === 'plan')) env.warn('좋은 AI 모델이 오늘 무료 횟수를 다 썼거나 붐벼서, 일부를 가벼운 모델로 했어요. 나중에 다시 만들면 더 좋아질 수 있어요.');
+      return got.out;
     }
   }
   throw last;
@@ -1680,8 +1749,8 @@ async function kaloReviews(env, p) {
   return out;
 }
 const canReview = (p, keys) => !!p.plan?.locked && !!p.product && useKalo(p, keys) && !!keys.gemini;
-async function buyerReviews({ load, save, keys, say = () => {}, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load();
+async function buyerReviews({ load, save, keys, say = () => {}, pulse, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache }, p = load();
   if (!canReview(p, keys)) throw new Bad('검색어를 고정하고 Kalodata와 Gemini를 연결해 주세요. 리뷰는 미국과 싱가포르만 읽을 수 있어요.');
   const old = new Set(p.voices.map(v => v.text.toLowerCase())), all = await kaloReviews(env, p), pool = all.filter(c => !old.has(c.text.toLowerCase()));
   const items = await pickTalk(env, p, pool);
@@ -1828,6 +1897,7 @@ const run = {
       const items = rows.map((r, i) => ({ asin: r.asin, title: r.title, brand: '', image: r.mainImageUrl, priceText: r.price?.display ?? r.price?.value, rating: r.rating, reviews: r.ratingsTotal, position: i + 1, sponsored: !!r.sponsored })).filter(r => r.asin && r.title);
       if (items.length) steps.push(['candidates', { lens: l.id, items }]);
     }
+    env.pulse?.({ found: steps.reduce((n, [, b]) => n + b.items.length, 0) });
     if (!steps.length && bad) throw bad[1];
     if (bad) env.warn('"' + bad[0] + '" 검색 결과는 읽지 못했어요. ' + bad[1].message);
     if (!steps.length) throw new Bad('검색 결과가 없어요. 고정을 풀고 더 짧은 검색어로 바꿔 주세요.');
@@ -1840,8 +1910,9 @@ const run = {
     const yt = (path, q) => call(env, 'youtube', 'https://www.googleapis.com/youtube/v3/' + path + '?' + new URLSearchParams(q), { cost: path === 'search' ? 1 : 0 });
     const base = p.plan.lenses[0].query, queries = [...new Set([base + ' ' + w1, base + ' ' + w2, ...p.plan.lenses.slice(1, 2).map(l => l.query + ' ' + w1), ...p.competitors.slice(0, 1).map(c => c.brand + ' ' + base)])].slice(0, 4);
     // 채널끼리는 서로 기다리지 않는다. 한 곳이 막혀도 나머지로 이어 간다.
-    const some = !!env.keys.apify, channels = more => some ? [soft(env, '틱톡 댓글은', () => tikTalk(env, p, more)), hl === 'en' ? soft(env, '레딧은', () => redditTalk(env, p, more)) : null, env.keys.youtube ? null : soft(env, '유튜브 댓글은', () => tubeTalk(env, p, more))] : [], [shop, ...open] = await Promise.all([
-      useKalo(p, env.keys) ? soft(env, '틱톡샵 구매자 리뷰는', () => kaloReviews(env, p)) : null,
+    const some = !!env.keys.apify, heard = async job => { const l = await job; if (l?.length) env.pulse?.({ found: l.length }); return l; };
+    const channels = more => some ? [heard(soft(env, '틱톡 댓글은', () => tikTalk(env, p, more))), hl === 'en' ? heard(soft(env, '레딧은', () => redditTalk(env, p, more))) : null, env.keys.youtube ? null : heard(soft(env, '유튜브 댓글은', () => tubeTalk(env, p, more)))] : [], [shop, ...open] = await Promise.all([
+      useKalo(p, env.keys) ? heard(soft(env, '틱톡샵 구매자 리뷰는', () => kaloReviews(env, p))) : null,
       ...channels(),
     ]);
     const pool = mix([shop, ...open].filter(l => l?.length));
@@ -1861,7 +1932,7 @@ const run = {
       for (const t of many(d.items)) {
         const c = t.snippet?.topLevelComment, text = String(c?.snippet?.textDisplay || '').trim(), key = text.toLowerCase();
         if (text.length < 20 || text.length > 700 || /https?:\/\//i.test(text) || seen.has(key) || k >= 25) continue;
-        seen.add(key); k++;
+        seen.add(key); k++; env.pulse?.({ found: 1 });
         pool.push({ text, id, title, date: String(c.snippet.publishedAt || '').slice(0, 10), likes: c.snippet.likeCount, url: 'https://www.youtube.com/watch?v=' + id + '&lc=' + encodeURIComponent(c.id || t.id || '') });
       }
     }
@@ -1938,9 +2009,9 @@ async function checkProofs(env, p, out) {
   } catch (e) { if (env.signal?.aborted || !(e instanceof Bad)) throw e; env.warn('근거가 주제에 맞는지 확인하지 못했어요. 후킹을 승인하기 전에 제품 근거를 읽어 봐 주세요.'); return out; }
 }
 // 사람이 붙여 넣은 분석도 자동으로 한 분석과 똑같이 대조한다. 후킹 문장, 번호, 승인은 그대로 두고 연결만 고친다.
-async function checkAgain({ load, save, keys, say = () => {}, signal, warn = () => {}, used, cache = new Map(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+async function checkAgain({ load, save, keys, say = () => {}, pulse, signal, warn = () => {}, used, cache = new Map(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   if (!keys.gemini) throw new Bad('Gemini 키가 필요해요. 연결 설정에서 넣어 주세요.');
-  const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load(); if (p.stale || !p.themes.length) throw new Bad('먼저 분석해 주세요.');
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache }, p = load(); if (p.stale || !p.themes.length) throw new Bad('먼저 분석해 주세요.');
   const by = l => Object.fromEntries(l.map(x => [x.id, x.themes])), body = { themes: p.themes, voiceThemes: by(p.voices), claimThemes: by(p.claims), proofs: p.proofs, hooks: p.hooks };
   const out = await checkRivals(env, p, await checkProofs(env, p, await mergeSame(env, p, pack(p, ['analysis', body]))));
   if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.');
@@ -1988,10 +2059,10 @@ async function sortAgain(env, p, got) {
 }
 
 // 새로 넣은 자료로 후킹만 더 만든다. 모아 둔 자료와 주제는 그대로 둔다.
-async function moreIdeas({ load, save, keys, say = () => {}, signal, warn = () => {}, used, cache = new Map(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+async function moreIdeas({ load, save, keys, say = () => {}, pulse, signal, warn = () => {}, used, cache = new Map(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   if (!keys.gemini) throw new Bad('Gemini 키가 필요해요. 연결 설정에서 넣어 주세요.');
   const p = load(); if (p.stale || !openGaps(p).length) throw new Bad('아직 후킹을 만들 수 있는 빈틈이 없어요. 고객 말에 답이 되는 자료를 넣어 주세요.');
-  const n = p.hooks.length; await sharpen({ keys, say, signal, fetch, wait, warn, used, cache }, load, save);
+  const n = p.hooks.length; await sharpen({ keys, say, pulse, signal, fetch, wait, warn, used, cache }, load, save);
   return load().hooks.length - n;
 }
 // 분석이 끝나면 더 과감한 기획을 한 번 더 만들고, 다른 자리에서 심사한다. 실패해도 첫 분석은 남는다.
@@ -2071,8 +2142,8 @@ async function pickRivals(env, p) {
 }
 
 // flow를 켜면 후킹까지 이어서 한다. 자료가 거의 없을 때만 멈춘다
-async function autoRun({ load, save, keys, flow = false, prep, say = () => {}, signal, only, warn = () => {}, used, cache = new Map(), learned = [], fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const env = { keys, say, signal, fetch, wait, warn, used, cache, learned, flow };
+async function autoRun({ load, save, keys, flow = false, prep, gap, say = () => {}, pulse, signal, only, warn = () => {}, used, cache = new Map(), learned = [], fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache, learned, flow, gap };
   let p = load(), first = true;
   const settle = async () => {
     const items = await pickRivals(env, p);
@@ -2092,6 +2163,7 @@ async function autoRun({ load, save, keys, flow = false, prep, say = () => {}, s
     // 브랜드가 비어서 멈춘 상품은 다시 검색하지 않고 빈칸만 채워서 이어 간다
     if (status === 'confirm') {
       if (!flow || !first) return p;
+      env.pulse?.({ at: 'candidates' });
       const items = await fillBrands(env, p, structuredClone(p.candidates).map(c => [c, c.lens]));
       if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.');
       if (load().updatedAt !== p.updatedAt) throw new Bad('진행하는 동안 자료가 바뀌었어요. 경쟁사를 확인하고 이어서 해 주세요.');
@@ -2100,7 +2172,8 @@ async function autoRun({ load, save, keys, flow = false, prep, say = () => {}, s
       first = false; continue;
     }
     // 분석하기 전에 참고 영상을 본다. 못 봐도 분석은 한다.
-    if (flow && !only && status === 'analysis' && prep && !p.videos.length) { await prep(); if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); p = load(); }
+    if (flow && !only && status === 'analysis' && prep && !p.videos.length) { env.pulse?.({ at: 'videos' }); await prep(); if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); p = load(); }
+    env.pulse?.({ at: only || (status === 'choose' ? 'analysis' : status) });
     const text = await run[only || (status === 'choose' ? 'analysis' : status)](env, p), now = load();
     if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.');
     if (now.updatedAt !== p.updatedAt) throw new Bad('진행하는 동안 자료가 바뀌어서 결과를 넣지 않았어요. 다시 눌러 주세요.');
@@ -2122,8 +2195,8 @@ async function autoRun({ load, save, keys, flow = false, prep, say = () => {}, s
 
 // 경쟁사 판매량 채우기. 한 곳에 Canopy 1번.
 const salesTargets = p => p.competitors.filter(c => !c.bought);
-async function fillSales({ load, save, keys, say = () => {}, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load(), items = [];
+async function fillSales({ load, save, keys, say = () => {}, pulse, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache }, p = load(), items = [];
   for (const c of salesTargets(p)) {
     say(c.brand + ' 판매량을 읽고 있어요');
     const s = await soft(env, c.brand + ' 판매량은', async () => (await canopy(env, p, 'product/sales', { asin: c.asin })).amazonProduct?.salesEstimate);
@@ -2231,8 +2304,8 @@ async function tubeVideos(env, p) {
   }
   return { items, out };
 }
-async function findVideos({ load, save, keys, has = () => false, say = () => {}, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load();
+async function findVideos({ load, save, keys, has = () => false, say = () => {}, pulse, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache }, p = load();
   if (!p.product || !p.plan?.locked) throw new Bad('상품을 읽고 검색어를 고정한 뒤 찾을 수 있어요.');
   if (!canFind(p, keys)) throw new Bad('Kalodata나 YouTube, Apify 중 하나의 키가 필요해요. 연결 설정에서 넣어 주세요.');
   const tik = keys.kalo && KALO_VIDEO[p.input.market || 'com'];
@@ -2249,8 +2322,8 @@ async function findVideos({ load, save, keys, has = () => false, say = () => {},
 }
 // 잘된 영상의 댓글에서 고객 말을 찾는다. 댓글 쓴 사람 정보는 받지 않는다.
 const talkIds = p => p.videos.filter(v => v.platform === 'tiktok' && !v.read && !videoOut(v) && v.comments >= 10).sort((a, b) => b.comments - a.comments).slice(0, 3).map(v => v.id);
-async function videoTalk({ load, save, keys, say = () => {}, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load(), vs = talkIds(p).map(id => p.videos.find(v => v.id === id)), seen = new Set(p.voices.map(v => v.text.toLowerCase())), pool = [];
+async function videoTalk({ load, save, keys, say = () => {}, pulse, warn = () => {}, used, cache = new Map(), signal, fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache }, p = load(), vs = talkIds(p).map(id => p.videos.find(v => v.id === id)), seen = new Set(p.voices.map(v => v.text.toLowerCase())), pool = [];
   if (!vs.length) throw new Bad('댓글을 읽을 틱톡 영상이 없어요.');
   if (!keys.apify || !keys.gemini) throw new Bad('Apify와 Gemini 연결이 필요해요.');
   say('틱톡 영상 ' + vs.length + '편의 댓글을 읽고 있어요');
@@ -2269,8 +2342,8 @@ async function videoTalk({ load, save, keys, say = () => {}, warn = () => {}, us
 }
 // 영상을 실제로 보고 구조를 적는다. 한 편이 끝날 때마다 저장해서 멈춰도 남는다.
 // Gemini 키가 없으면 첫 장면만 가져온다. blob(id)는 이미 받아 둔 영상, onVideo는 받은 영상을 화면에 넘기는 곳이다.
-async function watchVideos({ load, save, keys, ids = [], mark = () => {}, onVideo = () => {}, blob = () => null, say = () => {}, warn = () => {}, used, cache = new Map(), signal, noApify = new Set(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
-  const env = { keys, say, signal, fetch, wait, warn, used, cache }, p = load(), dear = new Set(noApify);
+async function watchVideos({ load, save, keys, ids = [], mark = () => {}, onVideo = () => {}, blob = () => null, say = () => {}, pulse, warn = () => {}, used, cache = new Map(), signal, noApify = new Set(), fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
+  const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache }, p = load(), dear = new Set(noApify);
   let done = 0, n = 0;
   const now = id => load().videos.find(x => x.id === id) || {};
   for (const id of ids) {
@@ -2379,6 +2452,38 @@ async function checkKey(service, key, fetch = globalThis.fetch.bind(globalThis),
   else if (service === 'jungle') await jungleItems(env, { input: { market: 'com' } }, 'bottle', 1);
   else await call(env, service, 'https://rest.canopyapi.co/api/amazon/autocomplete?searchTerm=bottle&domain=US');
   return true;
+}
+
+// 진행 단계와 남은 시간. 남은 시간은 이 브라우저에서 실제로 걸린 시간으로 어림한다.
+const STAGES = [['product', '상품'], ['plan', '검색어'], ['candidates', '경쟁사'], ['voices', '고객 말'], ['videos', '영상'], ['analysis', '후킹']];
+// 기록이 아직 없을 때 쓰는 어림값(초). 일부러 넓게 잡는다.
+const STAGE_GUESS = { product: [10, 30], plan: [20, 70], candidates: [30, 120], voices: [90, 240], videos: [90, 300], analysis: [90, 300] };
+const goodTimes = v => (Array.isArray(v) ? v : []).filter(n => Number.isFinite(n) && n >= 0);
+function stageSpan(times, stage) {
+  const l = goodTimes(times?.[stage]).sort((a, b) => a - b), m = l[Math.floor((l.length - 1) / 2)];
+  if (!l.length) return STAGE_GUESS[stage];
+  return [Math.round(m * 0.7), Math.round(m * 1.4)];
+}
+function timeLeft(times, stage, spent) {
+  const i = STAGES.findIndex(s => s[0] === stage);
+  if (i < 0) return null;
+  const [a, b] = stageSpan(times, stage), late = spent > b;
+  let lo = Math.max(0, a - spent), hi = Math.max(0, b - spent);
+  for (const [k] of STAGES.slice(i + 1)) { const [x, y] = stageSpan(times, k); lo += x; hi += y; }
+  return { lo: Math.round(lo), hi: Math.round(hi), late };
+}
+function leftText(t) {
+  if (!t) return '';
+  if (t.late && t.hi < 1) return '마무리하고 있어요';
+  const b = Math.max(1, Math.ceil(t.hi / 60)), a = Math.floor(t.lo / 60), span = a && a < b ? a + '~' + b + '분' : b + '분';
+  if (t.late) return '이 단계 뒤로 약 ' + span;
+  return a ? '약 ' + span + ' 남음' : b + '분 안에 끝나요';
+}
+const clock = s => { const n = Math.max(0, Math.floor(s)), z = x => String(x).padStart(2, '0'), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60; return h ? h + ':' + z(m) + ':' + z(n % 60) : m + ':' + z(n % 60); };
+function keepTime(times, stage, secs) {
+  const t = times && typeof times === 'object' ? times : {};
+  if (!STAGE_GUESS[stage] || !Number.isFinite(secs) || secs < 0) return t;
+  return { ...t, [stage]: [...goodTimes(t[stage]), Math.round(secs)].slice(-5) };
 }
 
 // 키 없이 전체 흐름을 볼 수 있는 연습. 상품, 브랜드, 댓글, 숫자는 모두 지어낸 것이다. 실제 연결부와 같은 길로 지나간다.
@@ -2559,15 +2664,25 @@ function goOn() { if (RUN || !P || !FLOW.includes(P.status) || asks(P).length) r
 const asks = p => p.status === 'plan' && !p.plan && mustAsk(p.product) ? productDoubts(p.product) : [];
 async function startAuto(only, ids) {
   if (RUN) return toast('이미 진행하고 있어요.');
-  const id = P.id, demo = isDemo(P), ctrl = new AbortController(), job = RUN = { id, msg: '시작하고 있어요', ctrl }, notes = [];
+  const id = P.id, demo = isDemo(P), ctrl = new AbortController(), job = RUN = { id, msg: '시작하고 있어요', ctrl, only, demo, from: Date.now(), asks: new Map() }, notes = [];
   LAST = null;
-  const paint = () => { const m = $('#runmsg'); if (m && P?.id === id) m.textContent = job.msg; };
-  draw();
+  const paint = () => paintLive(job), tick = setInterval(paint, 1000);
+  // 단계가 끝날 때마다 화면도 따라간다. 영상을 보는 중이거나 글을 쓰는 중이면 건드리지 않는다.
+  const follow = () => { if (only || P?.id !== id) return; const had = tab === 'videos' && shownVideos(P).length; P = view(load(id)); if (!typing() && !had) draw(); else paint(); };
+  const pulse = x => {
+    if (x.at && x.at !== job.at) { spent(job); job.at = x.at; job.since = Date.now(); job.found = 0; job.part = null; }
+    if (x.ask > 0) job.asks.set(x.id, { service: x.service, t: Date.now() }); else if (x.ask < 0) job.asks.delete(x.id);
+    if ('hold' in x) { job.hold = x.hold; job.rest = x.hold ? x.hold - Date.now() : 0; }
+    if (x.found) job.found = (job.found || 0) + x.found;
+    if (x.hit) beat(job);
+    paint();
+  };
+  rail(); draw();
   let note = '';
   try {
-    const opt = { load: () => load(id), save: p => { store(p); rail(); return p; }, keys: demo ? DEMO_KEYS : getKeys(), signal: ctrl.signal, say: m => { job.msg = m; paint(); }, warn: m => { if (!only && /통로가 꺼져/.test(m)) m = 'PC 통로가 꺼져 있어서 틱톡샵 구매자 리뷰와 매출 순위는 빠졌어요. 다른 채널로 이어서 했어요. "DANEA-Lens 켜기"를 켜 두면 같이 모아요.'; if (!notes.includes(m)) notes.push(m); }, cache: demo ? new Map() : CACHE, used: demo ? undefined : addUsed, learned: learned(), ...(demo && { fetch: demoFetch }) };
+    const opt = { load: () => load(id), save: p => { store(p); rail(); follow(); return p; }, pulse, keys: demo ? DEMO_KEYS : getKeys(), signal: ctrl.signal, say: m => { job.msg = m; paint(); }, warn: m => { if (!only && /통로가 꺼져/.test(m)) m = 'PC 통로가 꺼져 있어서 틱톡샵 구매자 리뷰와 매출 순위는 빠졌어요. 다른 채널로 이어서 했어요. "DANEA-Lens 켜기"를 켜 두면 같이 모아요.'; if (!notes.includes(m)) notes.push(m); }, cache: demo ? new Map() : CACHE, used: demo ? undefined : addUsed, learned: learned(), ...(demo && { fetch: demoFetch }) };
     note = '여기까지 끝났어요. 확인해 주세요.';
-    const see = (p, todo) => watchVideos({ ...opt, ids: todo, noApify: NO_APIFY, blob: x => demo ? null : getClip(p.videos.find(v => v.id === x)?.vid), onVideo: (x, file) => keepClip(id, x, file, demo), mark: (x, n, all) => { const was = job.v; job.v = x; job.part = n / all; if (was) FRESH.add(was); paintVideo(id, was); paintVideo(id, x); const b = $('#runbar'); if (b) b.style.transform = 'scaleX(' + (x ? (n - 0.5) / all : 1) + ')'; } });
+    const see = (p, todo) => watchVideos({ ...opt, ids: todo, noApify: NO_APIFY, blob: x => demo ? null : getClip(p.videos.find(v => v.id === x)?.vid), onVideo: (x, file) => keepClip(id, x, file, demo), mark: (x, n, all) => { const was = job.v; job.v = x; job.part = x ? [n, all] : null; if (was) FRESH.add(was); paintVideo(id, was); paintVideo(id, x); paint(); } });
     // 분석 전에 잘된 영상을 찾아서 목록마다 위 2편만 본다. 못 해도 분석은 이어 간다.
     const prep = async () => {
       if (!canFind(load(id), opt.keys)) return;
@@ -2585,10 +2700,54 @@ async function startAuto(only, ids) {
     } else if (only === 'talk') { await videoTalk(opt); note = '댓글에서 고객 말을 찾아 넣었어요. 다시 분석하면 반영돼요.' + (talkIds(load(id)).length ? ' 더 필요하면 한 번 더 눌러 다음 영상을 읽어 주세요.' : ''); }
     else await (only === 'sales' ? fillSales(opt) : autoRun({ ...opt, only, flow: true, prep }));
   } catch (e) { if (!(e instanceof Bad)) console.error(e); note = e instanceof Bad ? e.message : '처리하지 못했어요. 다시 눌러 주세요.'; job.fail = true; }
+  clearInterval(tick); if (!job.fail) spent(job);
   RUN = null;
   LAST = { id, notes: job.fail ? [note, ...notes] : notes };
-  if (P?.id === id) { if (!typing()) { location.hash = '#/' + id + (only === 'sales' ? '/rivals' : only === 'videos' || only === 'watch' ? '/videos' : only === 'voices' || only === 'reviews' || only === 'talk' && !job.fail ? '/voices' : only === 'analysis' || only === 'ideas' ? '/hooks' : only === 'compare' ? '/gaps' : only === 'guide' ? '/guide' : ''); route(); } else draw(); }
+  if (P?.id === id) { if (!typing()) { location.hash = '#/' + id + (only === 'sales' ? '/rivals' : only === 'videos' || only === 'watch' ? '/videos' : only === 'voices' || only === 'reviews' || only === 'talk' && !job.fail ? '/voices' : only === 'analysis' || only === 'ideas' ? '/hooks' : only === 'compare' ? '/gaps' : only === 'guide' ? '/guide' : ''); route(); } else { rail(); draw(); } } else rail();
   toast(note);
+}
+// ---------- 진행 화면. 움직임은 실제로 일어난 일에만 붙인다: 요청이 나가 있을 때, 답이 왔을 때, 단계가 끝났을 때.
+const TIMES = 'hookfinder-times';
+function getTimes() { try { const t = JSON.parse(localStorage.getItem(TIMES)); return t && typeof t === 'object' ? t : {}; } catch { return {}; } }
+// 연습은 진짜 시간이 아니라서 기록하지 않는다
+function spent(j) { if (j.demo || j.only || !j.at) return; try { localStorage.setItem(TIMES, JSON.stringify(keepTime(getTimes(), j.at, (Date.now() - j.since) / 1000))); } catch { /* 시간을 못 적어도 일은 계속한다 */ } }
+const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 글자가 바뀌면 아이폰처럼 흐렸다가 또렷해진다
+function swap(el, text) {
+  if (!el || el.textContent === text) return;
+  const was = el.textContent; el.textContent = text;
+  if (was && text) el.animate(calm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, filter: 'blur(4px)', transform: 'translateY(7px)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+}
+const beat = j => { if (P?.id === j.id && !calm()) $('#live .ring')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.09)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 460, easing: 'cubic-bezier(.22,1,.36,1)' }); };
+const TICK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.6 6.4 5 8.7 9.5 3.6"/></svg>';
+function liveCard(j) {
+  return `<div class="next live" id="live"><div class="lv"><div class="ring"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24"/><circle class="fill" cx="28" cy="28" r="24" pathLength="100" transform="rotate(-90 28 28)"/></svg><em data-ring></em></div>
+  <div class="lv-t"><b id="runmsg" role="status">${esc(j.msg)}</b><span data-sub></span></div>
+  <div class="lv-r"><strong data-left></strong><span data-clock></span></div><button class="btn" data-stop>멈추기</button></div>
+  ${j.only ? '' : `<ol class="lv-s">${STAGES.map(([k, l]) => `<li data-s="${k}"><i></i><b>${TICK}${l}</b><span></span></li>`).join('')}</ol>`}</div>`;
+}
+// 끝난 단계는 저장된 숫자, 지금 단계는 모으는 중인 숫자를 보여 준다
+const doneCount = { product: () => '읽음', plan: p => p.plan ? p.plan.lenses.length + '개' : '', candidates: p => p.competitors.length ? p.competitors.length + '곳' : '', voices: p => p.voices.length ? p.voices.length + '개' : '', videos: p => shownVideos(p).length ? shownVideos(p).length + '편' : '건너뜀', analysis: p => p.hooks.length ? p.hooks.length + '개' : '' };
+const nowCount = { candidates: j => j.found ? '후보 ' + j.found + '개' : '', voices: j => j.found ? '댓글 ' + j.found + '개' : '', videos: j => j.part ? j.part[0] + '/' + j.part[1] + '편' : '' };
+function liveState(j) {
+  if (j.hold) return Math.max(1, Math.ceil((j.hold - Date.now()) / 1000)) + '초 뒤에 다시 불러요. 모은 자료는 저장돼 있어요';
+  const l = [...j.asks.values()]; if (!l.length) return '받은 자료를 정리하고 있어요';
+  const ai = l.filter(x => x.service === 'gemini'), first = Math.min(...(ai.length ? ai : l).map(x => x.t)), secs = Math.floor((Date.now() - first) / 1000), t = secs >= 3 ? ' · ' + secs + '초째' : '';
+  if (ai.length) return (secs > 35 && ai.length > 1 ? '답이 늦어서 다른 AI도 같이 불렀어요' : '구글 AI의 답을 기다리고 있어요') + t;
+  return [...new Set(l.map(x => SERVICES[x.service].name))].join(', ') + '에서 가져오고 있어요' + t;
+}
+function paintLive(j) {
+  const el = P?.id === j.id && $('#live'); if (!el) return;
+  const now = Date.now(), at = STAGES.findIndex(x => x[0] === j.at), n = j.only ? -1 : at, part = j.part ? (j.part[0] - 1) / j.part[1] : 0, held = !!j.hold;
+  swap($('#runmsg', el), j.msg); $('[data-sub]', el).textContent = liveState(j);
+  $('[data-clock]', el).textContent = clock((now - j.from) / 1000) + ' 지남';
+  swap($('[data-left]', el), j.only || at < 0 ? '' : leftText(timeLeft(j.demo ? {} : getTimes(), j.at, (now - j.since) / 1000)));
+  el.classList.toggle('busy', !held && j.asks.size > 0); el.classList.toggle('held', held);
+  const ring = $('[data-ring]', el), full = held ? Math.max(0, (j.hold - now) / j.rest) : j.only ? part : (Math.max(0, n) + part) / STAGES.length;
+  $('.fill', el).style.strokeDashoffset = 100 - full * 100;
+  const label = held ? String(Math.max(1, Math.ceil((j.hold - now) / 1000))) : j.only ? (j.part ? j.part[0] + '/' + j.part[1] : '') : n < 0 ? '' : n + 1 + '/' + STAGES.length;
+  if (held) ring.textContent = label; else swap(ring, label);
+  if (!j.only) STAGES.forEach(([k], i) => { const li = $('[data-s="' + k + '"]', el), state = i < n ? 'done' : i === n ? 'now' : 'wait'; if (li.dataset.is !== state) { li.dataset.is = state; if (state === 'now') li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); } swap(li.lastElementChild, i < n ? doneCount[k](P) : i === n ? nowCount[k]?.(j) || '' : ''); });
 }
 let tt;
 const POWER = { weak: ['부족', 'warn'], ok: ['보통', ''], good: ['충분', 'ok'] };
@@ -2605,7 +2764,7 @@ function rail() {
   list = readAll().sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''))).map(p => p.broken ? p : { id: p.id, brand: p.product?.brand || '', title: p.product?.title || p.input.asin || '짧은 링크', statusLabel: STATUS[statusOf(p)] });
   $('#rail').innerHTML = `<a class="logo" href="#/">DANEA - Lens</a><a class="btn s new" href="#/">+ 새 상품</a>` + (list.length ? '<div class="rail-h">분석한 상품</div>' : '') + list.map(p => p.broken
     ? `<div class="pj"><b>${esc(p.broken)}</b><span>자료가 깨졌어요</span> <button class="btn s" data-broken="${esc(p.broken)}">지우기</button></div>`
-    : `<a class="pj" href="#/${esc(p.id)}" ${P?.id === p.id ? 'aria-current="page"' : ''}><b title="${esc(p.title)}">${esc(p.brand && !p.title.toLowerCase().startsWith(p.brand.toLowerCase()) ? p.brand + ' · ' + p.title : p.title)}</b><span>${esc(p.statusLabel)}</span></a>`).join('') + '<div class="rail-b"><a class="btn s" href="#/settings">연결 설정</a><button class="btn s" id="bk">백업 저장</button><label class="btn s">백업 불러오기<input type="file" accept=".json,application/json" id="rs" hidden></label></div>';
+    : `<a class="pj" href="#/${esc(p.id)}" ${P?.id === p.id ? 'aria-current="page"' : ''}><b title="${esc(p.title)}">${esc(p.brand && !p.title.toLowerCase().startsWith(p.brand.toLowerCase()) ? p.brand + ' · ' + p.title : p.title)}</b><span>${RUN?.id === p.id ? '지금 하고 있어요' : esc(p.statusLabel)}</span></a>`).join('') + '<div class="rail-b"><a class="btn s" href="#/settings">연결 설정</a><button class="btn s" id="bk">백업 저장</button><label class="btn s">백업 불러오기<input type="file" accept=".json,application/json" id="rs" hidden></label></div>';
   for (const x of $$('[data-broken]')) x.onclick = () => { if (confirm('깨진 자료를 지울까요? 백업 파일이 있으면 지운 뒤 다시 불러올 수 있어요.')) { localStorage.removeItem(KEY + x.dataset.broken); rail(); } };
   $('#bk').onclick = () => { const b = backup(); if (!b.projects.length) return toast('저장할 상품이 아직 없어요.'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(b)], { type: 'application/json' })); a.download = 'danea-lens-' + b.savedAt.slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   $('#rs').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { let d; try { d = JSON.parse(await f.text()); } catch { throw new Bad('파일을 읽을 수 없어요.'); } const r = restore(d); P = null; route(); toast(`새로 ${r.added}개, 갱신 ${r.updated}개, 이미 최신 ${r.kept}개`); } catch (x) { fail(x); } e.target.value = ''; };
@@ -2661,13 +2820,16 @@ const hereBtn = p => p.status === 'plan' && p.plan && tab === 'rivals' ? '<butto
 function draw() {
   const p = P, need = asks(p), [h, d, go] = need.length ? ['확인할 게 ' + need.length + '가지 있어요', '아래만 알려 주면 바로 이어서 할게요.'] : NEXT[p.status](p), job = need.length ? null : promptFor(p), ks = keysFor(p), auto = need.length ? null : autoNeeds(p, ks), ready = auto?.every(k => ks[k]);
   const cnt = { rivals: p.competitors.length, voices: p.voices.length, videos: shownVideos(p).length, gaps: p.themes.length, hooks: p.finals.length, guide: p.hooks.filter(h => h.approved && p.guides[h.id]).length, results: p.results.length };
+  const running = RUN?.id === p.id && !p.block, card = running && $('#live');
   $('#main').innerHTML = `<div class="noprint">${isDemo(p) ? '<p class="note"><b>연습이에요.</b> 상품, 브랜드, 댓글, 숫자는 모두 지어낸 거예요. 링크도 열리지 않아요. 성과 비교에는 들어가지 않아요.</p>' : ''}<div class="head">${pic(p.product?.image)}<div><h1>${esc(p.product?.title || p.input.asin || p.input.url)}</h1><div class="meta">${p.product ? [esc(p.product.brand), money(p.product.price, p.product.currency), p.product.bought ? `지난달 ${esc(p.product.bought.label)} 구매` : '판매 표시 없음', ext(p.product.url, '아마존에서 보기')].filter(Boolean).join(' · ') : ext(p.input.url, p.input.url)}</div></div></div>
-  <div class="next ${p.block ? 'stop' : ''}"><div><b>${esc(RUN?.id === p.id ? '이어서 하고 있어요' : h)}</b><span>${esc(RUN?.id === p.id ? '후킹까지 이어서 해요. 자료가 부족하면 결과에 적어 둘게요.' : auto && ready && p.status === 'confirm' ? '빈 브랜드를 채우고 경쟁사를 골라 후킹까지 이어서 해요. 직접 고르려면 표에서 체크해 주세요.' : auto && ready && !['choose', 'analysis'].includes(p.status) ? '자동으로 하기를 누르면 ' + (p.status === 'guide' ? '가이드를 만들어요.' : '후킹까지 이어서 해요.') : d)}</span></div>${p.block ? '<button class="btn" data-act="unblock">해결했어요</button>' : RUN?.id === p.id ? `<div class="row"><span id="runmsg" role="status">${esc(RUN.msg)}</span><button class="btn" data-stop>멈추기</button></div><i id="runbar" style="transform:scaleX(${RUN.part || 0})"></i>` : `<div class="row">${auto && ready ? `<button class="btn p" data-auto>${p.status === 'confirm' ? (p.screened.some(c => !c.drop && !c.brand) ? '브랜드 채우고 이어서 하기' : '알아서 골라 이어서 하기') : '자동으로 하기'}</button>` : auto ? '<a class="btn" href="#/settings">키 연결하고 자동으로</a>' : ''}${go && go !== tab ? `<button class="btn" data-go="${go}">확인하기</button>` : hereBtn(p)}${job ? `<button class="btn ${auto && ready ? 'ghost' : 'p'}" data-copy>할 일 복사</button>` : ''}</div>`}</div>
+  ${running ? liveCard(RUN) : `<div class="next ${p.block ? 'stop' : ''}"><div><b>${esc(h)}</b><span>${esc(auto && ready && p.status === 'confirm' ? '빈 브랜드를 채우고 경쟁사를 골라 후킹까지 이어서 해요. 직접 고르려면 표에서 체크해 주세요.' : auto && ready && !['choose', 'analysis'].includes(p.status) ? '자동으로 하기를 누르면 ' + (p.status === 'guide' ? '가이드를 만들어요.' : '후킹까지 이어서 해요.') : d)}</span></div>${p.block ? '<button class="btn" data-act="unblock">해결했어요</button>' : `<div class="row">${auto && ready ? `<button class="btn p" data-auto>${p.status === 'confirm' ? (p.screened.some(c => !c.drop && !c.brand) ? '브랜드 채우고 이어서 하기' : '알아서 골라 이어서 하기') : '자동으로 하기'}</button>` : auto ? '<a class="btn" href="#/settings">키 연결하고 자동으로</a>' : ''}${go && go !== tab ? `<button class="btn" data-go="${go}">확인하기</button>` : hereBtn(p)}${job ? `<button class="btn ${auto && ready ? 'ghost' : 'p'}" data-copy>할 일 복사</button>` : ''}</div>`}</div>`}
   ${LAST?.id === p.id && LAST.notes.length && RUN?.id !== p.id ? `<p class="note" role="alert">${LAST.notes.map(esc).join('<br>')}</p>` : ''}
   ${job && RUN?.id !== p.id ? pasteBox('AI 답 붙여넣기') : ''}
   <nav class="steps" aria-label="단계">${TABS.map(([k, l]) => `<a href="#/${p.id}/${k}" ${tab === k ? 'aria-current="page"' : ''}>${l}${cnt[k] ? `<small>${cnt[k]}</small>` : ''}</a>`).join('')}</nav></div>` + ({ product, rivals, voices, videos, gaps, hooks, guide, results }[tab])(p);
   // 휴대폰에서는 지금 보는 단계가 탭 줄 밖으로 숨지 않게 가운데로 옮긴다
   { const nav = $('nav.steps'), cur = nav?.querySelector('[aria-current]'); if (cur) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2; }
+  // 단계가 넘어가도 움직임이 끊기지 않게, 진행 카드는 쓰던 것을 그대로 옮겨 온다
+  if (running) { if (card && !!$('.lv-s', card) === !RUN.only) $('#live').replaceWith(card); paintLive(RUN); }
   bind();
   if (tab === 'videos') loadStills(p);
 }
@@ -2686,7 +2848,7 @@ const pasteBox = label => `<details class="paste"><summary>${label}</summary><di
 function product(p) {
   const x = p.product;
   const form = `<form id="pf">${p.input.asin ? '' : '<label class="f">상품 페이지 주소 (짧은 링크를 눌러 열린 주소)<input name="url" required placeholder="https://www.amazon.com/dp/..."></label>'}<div class="g2"><label class="f">상품 이름<textarea name="title" required>${esc(x?.title)}</textarea></label><label class="f">상품 설명 (한 줄에 하나)<textarea name="bullets">${esc(x?.bullets?.join('\n'))}</textarea></label></div><div class="g4"><label class="f">브랜드<input name="brand" value="${esc(x?.brand)}"></label><label class="f">가격<input name="price" value="${esc(x?.price)}"></label><label class="f">지난달 구매 표시<input name="boughtText" placeholder="1K+ bought in past month" value="${esc(x?.bought?.label)}"></label><label class="f">통화<input name="currency" value="${esc(x?.currency || (p.input.market ? cur() : ''))}" placeholder="비우면 나라에 맞춰요"></label><label class="f">적용할 기준<select name="beauty">${[['', '자동으로 판단'], ['yes', '뷰티'], ['no', '일반 상품']].map(([v, t]) => `<option value="${v}"${(x?.beauty || '') === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div><div class="g2"><label class="f">전성분, 소재, 사양<textarea name="ingredients">${esc(x?.ingredients)}</textarea></label><label class="f">기타 설명<textarea name="description">${esc(x?.description)}</textarea></label></div><button class="btn p">저장</button></form>`;
-  if (!x && RUN?.id === p.id) return '<section><h2>아마존에서 상품을 읽고 있어요</h2><p class="lead">적을 건 없어요. 모호한 게 있을 때만 물어볼게요.</p></section>';
+  if (!x && RUN?.id === p.id) return '<section><h2>아마존에서 상품을 읽고 있어요</h2><p class="lead">적을 건 없어요. 읽는 대로 여기에 보여 드려요.</p></section>';
   if (!x) { const open = !p.input.asin || LAST?.id === p.id && LAST.notes.length, key = keysFor(p).canopy; return `<section>${open ? '' : `<h2>적을 건 없어요</h2><p class="lead">${key ? '자동으로 하기를 누르면 아마존에서 읽어 와요. 모호한 게 있을 때만 물어볼게요.' : '<a href="#/settings">연결 설정</a>에서 Canopy 키를 한 번만 넣으면 링크만으로 시작돼요.'}</p>`}<details ${open ? 'open' : ''}><summary>상품 정보 직접 입력</summary><div><p class="lead">아마존 페이지에서 복사해 붙여 넣으면 돼요. 여기 있는 문장만 제품 근거로 쓸 수 있어요.</p>${form}</div></details></section>`; }
   const need = asks(p), field = { brand: '<input name="brand" required>', bullets: `<textarea name="bullets" required placeholder="아마존의 About this item 문장을 한 줄에 하나씩">${esc(x.bullets.join('\n'))}</textarea>`, beauty: '<select name="beauty" required><option value="">골라 주세요</option><option value="yes">뷰티</option><option value="no">일반 상품</option></select>' }, name = { brand: '브랜드', bullets: '상품 설명', beauty: '상품 종류' };
   if (need.length) return `<section><h2>이것만 확인해 주세요</h2><p class="lead">나머지는 아마존에서 읽었어요. ${ext(x.url, '아마존에서 보기')}</p><form id="ask">${need.map(n => `<label class="f" style="display:block;margin-bottom:18px"><b style="display:block">${name[n.field]}</b><span class="small" style="display:block;margin:2px 0 6px">${esc(n.ask)}</span>${field[n.field]}</label>`).join('')}<button class="btn p">저장하고 이어서 하기</button></form></section>`;
