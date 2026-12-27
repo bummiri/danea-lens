@@ -231,6 +231,7 @@ a.btn{text-decoration:none;display:inline-block}
 .vf{position:relative;display:block;aspect-ratio:9/13;overflow:hidden;background:var(--field)}
 .vf img{width:100%;height:100%;object-fit:cover;display:block}
 .vx{position:absolute;inset:46px 12px 12px;font-size:14px;line-height:1.45;font-weight:600;color:var(--sub);overflow:hidden}
+.vx em{display:block;font-style:normal;font-weight:400;font-size:13px;margin-top:4px}
 .vn{position:absolute;left:0;top:0;min-width:30px;height:30px;display:grid;place-items:center;background:var(--bg);color:var(--ink);font-size:14px;font-weight:750;border-radius:0 0 8px 0}
 .va{position:absolute;right:8px;top:8px;background:var(--bg);color:var(--ink);font-size:11.5px;font-weight:650;padding:2px 7px;border-radius:4px}
 .vb{display:block;padding:12px 12px 14px;flex:1}
@@ -2141,6 +2142,9 @@ async function pickRivals(env, p) {
   return [...same.map(c => ({ asin: c.asin, brand: c.brand })), ...rest.map(c => ({ asin: c.asin, brand: c.brand, guess: true }))];
 }
 
+// 목록마다 위 n편 가운데 AI가 아직 안 본 영상
+const openVideos = (p, n = 2) => videoTop(videoLists(p.videos), n).filter(id => !p.videos.find(v => v.id === id).look);
+
 // flow를 켜면 후킹까지 이어서 한다. 자료가 거의 없을 때만 멈춘다
 async function autoRun({ load, save, keys, flow = false, prep, gap, say = () => {}, pulse, signal, only, warn = () => {}, used, cache = new Map(), learned = [], fetch = globalThis.fetch.bind(globalThis), wait = ms => new Promise(r => setTimeout(r, ms)) }) {
   const env = { keys, say, pulse, signal, fetch, wait, warn, used, cache, learned, flow, gap };
@@ -2171,8 +2175,8 @@ async function autoRun({ load, save, keys, flow = false, prep, gap, say = () => 
       if (!await settle()) return p;
       first = false; continue;
     }
-    // 분석하기 전에 참고 영상을 본다. 못 봐도 분석은 한다.
-    if (flow && !only && status === 'analysis' && prep && !p.videos.length) { env.pulse?.({ at: 'videos' }); await prep(); if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); p = load(); }
+    // 분석하기 전에 참고 영상을 본다. 보다가 끊겼으면 남은 것부터 본다. 못 봐도 분석은 한다.
+    if (flow && !only && status === 'analysis' && prep && (!p.videos.length || openVideos(p).length)) { env.pulse?.({ at: 'videos' }); await prep(); if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.'); p = load(); }
     env.pulse?.({ at: only || (status === 'choose' ? 'analysis' : status) });
     const text = await run[only || (status === 'choose' ? 'analysis' : status)](env, p), now = load();
     if (signal?.aborted) throw new Bad('멈췄어요. 여기까지 모은 자료는 남아 있어요.');
@@ -2683,10 +2687,11 @@ async function startAuto(only, ids) {
     const opt = { load: () => load(id), save: p => { store(p); rail(); follow(); return p; }, pulse, keys: demo ? DEMO_KEYS : getKeys(), signal: ctrl.signal, say: m => { job.msg = m; paint(); }, warn: m => { if (!only && /통로가 꺼져/.test(m)) m = 'PC 통로가 꺼져 있어서 틱톡샵 구매자 리뷰와 매출 순위는 빠졌어요. 다른 채널로 이어서 했어요. "DANEA-Lens 켜기"를 켜 두면 같이 모아요.'; if (!notes.includes(m)) notes.push(m); }, cache: demo ? new Map() : CACHE, used: demo ? undefined : addUsed, learned: learned(), ...(demo && { fetch: demoFetch }) };
     note = '여기까지 끝났어요. 확인해 주세요.';
     const see = (p, todo) => watchVideos({ ...opt, ids: todo, noApify: NO_APIFY, blob: x => demo ? null : getClip(p.videos.find(v => v.id === x)?.vid), onVideo: (x, file) => keepClip(id, x, file, demo), mark: (x, n, all) => { const was = job.v; job.v = x; job.part = x ? [n, all] : null; if (was) FRESH.add(was); paintVideo(id, was); paintVideo(id, x); paint(); } });
-    // 분석 전에 잘된 영상을 찾아서 목록마다 위 2편만 본다. 못 해도 분석은 이어 간다.
+    // 분석 전에 잘된 영상을 찾아서 목록마다 위 2편만 본다. 이미 찾아 뒀으면 다시 찾지 않고 남은 것만 본다. 못 해도 분석은 이어 간다.
     const prep = async () => {
-      if (!canFind(load(id), opt.keys)) return;
-      try { await findVideos({ ...opt, has: demo ? undefined : hasClip }); const p = view(load(id)), todo = videoTop(p.lists, demo ? 1 : 2).filter(x => !p.videos.find(v => v.id === x).look); if (todo.length && opt.keys.gemini) await see(p, todo); }
+      const found = load(id).videos.length;
+      if (!found && !canFind(load(id), opt.keys)) return;
+      try { if (!found) await findVideos({ ...opt, has: demo ? undefined : hasClip }); const p = view(load(id)), todo = leftToSee(p); if (todo.length) await see(p, todo); }
       catch (e) { if (!(e instanceof Bad) || ctrl.signal.aborted) throw e; opt.warn('참고 영상은 다 보지 못했어요. ' + e.message); }
     };
     if (only === 'videos' || only === 'watch') {
@@ -2804,7 +2809,7 @@ const NEXT = {
   blocked: p => ['수집이 멈췄어요', p.block.reason], product: () => ['상품 정보를 읽을 차례예요', 'Canopy 키를 한 번만 연결하면 링크만 넣어도 시작돼요.'],
   plan: p => p.plan ? ['검색어를 확인해 주세요', '고정하면 다시 돌려도 같은 기준으로 비교해요.', 'rivals'] : ['검색어를 정할 차례예요', 'AI가 제안하면 확인만 하면 돼요. 직접 적어도 돼요.', 'rivals'],
   candidates: () => ['경쟁사 후보를 모을 차례예요', '할 일을 복사해 Aside에 보내거나, 경쟁사를 직접 추가해 주세요.'], confirm: () => ['경쟁사가 맞는지 확인해 주세요', '브랜드 이름과 공식 계정까지 한 번만 확인하면 돼요.', 'rivals'],
-  voices: p => ['고객 말을 더 모아야 해요', `지금 ${p.voices.length}건이에요. 최소 10건이 필요해요.`], analysis: p => [p.stale ? '자료가 바뀌어서 다시 분석해야 해요' : '분석할 차례예요', `고객 말 ${p.voices.length}건, 경쟁사 문구 ${p.claims.length}건이 준비됐어요.`],
+  voices: p => ['고객 말을 더 모아야 해요', `지금 ${p.voices.length}건이에요. 최소 10건이 필요해요.`], analysis: p => [p.stale ? '자료가 바뀌어서 다시 분석해야 해요' : '분석할 차례예요', `고객 말 ${p.voices.length}건, 경쟁사 문구 ${p.claims.length}건이 준비됐어요.${leftToSee(p).length ? ` 자동으로 하기를 누르면 남은 참고 영상 ${leftToSee(p).length}편부터 보고 후킹까지 이어서 해요.` : ''}`],
   choose: p => p.finals.length ? [`후킹 ${p.finals.length}개가 남았어요`, '찍고 싶은 것만 승인해 주세요.', 'hooks'] : wanted(p.gaps).length ? ['우리 상품이 어떤지만 알려 주세요', '경쟁사가 안 하는 말을 찾았는데, 상품 글에 답이 없어서 멈췄어요. 아는 것만 적으면 돼요.', 'hooks'] : !p.gaps.some(g => g.verdict === '빈틈') ? ['경쟁사가 이미 다 하는 말이에요', '고객이 자주 하는 말을 경쟁사 대부분이 이미 하고 있어요. 억지로 만들지 않고 멈췄어요.', 'gaps'] : ['남은 후킹이 없어요', '만든 후킹이 모두 검사에서 떨어졌어요. 다시 하면 새로 만들어요.', 'hooks'],
   guide: () => ['촬영 가이드를 만들 차례예요', '승인한 후킹만 가이드가 돼요.'], publish: () => ['가이드가 준비됐어요', '올린 뒤 숫자를 적으면 다음 후킹이 좋아져요.', 'guide'], learning: () => ['성과가 쌓이고 있어요', '같은 방식이 5편 이상이면 비교할 수 있어요.', 'results'],
 };
@@ -2900,6 +2905,8 @@ let openV = null;
 const shownVideos = p => [...new Set(Object.values(p.lists).flat())];
 // Apify가 있으면 싸게 받으니 목록에 오른 영상을 모두 본다. 칼로데이터만 있으면 목록마다 1위만 본다. Gemini가 없으면 저절로 받지 않는다.
 const toWatch = (p, keys) => keys.gemini ? videoTop(p.lists, isDemo(p) ? 3 : keys.apify ? LIMITS.videoList : LIMITS.videoWatch).filter(id => !p.videos.find(x => x.id === id).look) : [];
+// 자동으로 할 때 후킹 전에 마저 볼 영상
+const leftToSee = p => keysFor(p).gemini ? openVideos(p, isDemo(p) ? 1 : 2).filter(id => canWatch(p, p.videos.find(v => v.id === id))) : [];
 const wants = (p, v) => canWatch(p, v) && (keysFor(p).gemini ? !v.look : !STILLS.get(v.vid));
 // 이 영상들을 보는 데 드는 돈. 받아 둔 영상은 다시 받지 않는다.
 const hasClip = vid => CLIPS.has(vid) || SAVED.has(vid);
@@ -2949,7 +2956,7 @@ const bare = s => String(s || '').replace(/#[^\s#]+/g, ' ').replace(/\s+/g, ' ')
 const cover = v => v.platform === 'youtube' ? ['https://i.ytimg.com/vi/' + v.vid + '/hqdefault.jpg'] : STILLS.get(v.vid);
 function tile(p, v, kind, i) {
   const s = cover(v), on = RUN?.id === p.id && RUN.v === v.id, line = v.look?.hook || '';
-  return `<button class="vt ${i ? '' : 'one'} ${on ? 'on' : ''} ${FRESH.has(v.id) ? 'fresh' : ''}" data-tile="${v.id}" data-kind="${kind}" data-rank="${i}" aria-expanded="${openV === kind + v.id}"><span class="vf">${s ? pic(s[0]) : `<span class="vx">${esc(v.handle ? '@' + v.handle : '장면 없음')}</span>`}<b class="vn">${i + 1}</b>${v.adViews >= 30 ? `<span class="va">광고 ${v.adViews}%</span>` : ''}${on ? '<i class="scan"></i>' : ''}</span><span class="vb"><strong>${KINDS[kind][2](v)}</strong><small>${KINDS[kind][3]}</small><span class="vl" ${line ? 'lang="en"' : ''}>${esc(line ? '"' + line + '"' : v.look ? v.look.scene : bare(v.title) || v.product || '')}</span></span></button>`;
+  return `<button class="vt ${i ? '' : 'one'} ${on ? 'on' : ''} ${FRESH.has(v.id) ? 'fresh' : ''}" data-tile="${v.id}" data-kind="${kind}" data-rank="${i}" aria-expanded="${openV === kind + v.id}"><span class="vf">${s ? pic(s[0]) : `<span class="vx">${v.handle ? esc('@' + v.handle) : ''}<em>${on ? '지금 보고 있어요' : v.look ? '장면 사진이 없어요' : '아직 안 본 영상이에요'}</em></span>`}<b class="vn">${i + 1}</b>${v.adViews >= 30 ? `<span class="va">광고 ${v.adViews}%</span>` : ''}${on ? '<i class="scan"></i>' : ''}</span><span class="vb"><strong>${KINDS[kind][2](v)}</strong><small>${KINDS[kind][3]}</small><span class="vl" ${line ? 'lang="en"' : ''}>${esc(line ? '"' + line + '"' : v.look ? v.look.scene : bare(v.title) || v.product || '')}</span></span></button>`;
 }
 function sheet(p, v) {
   const l = v.look, s = cover(v), busy = RUN?.id === p.id, clipOn = hasClip(v.vid), row = (k, x, dim) => x ? `<dt>${k}</dt><dd>${esc(x)}${dim ? ` <span class="small">${dim}</span>` : ''}</dd>` : '';
